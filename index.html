@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Vault</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Vault">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<style>
+:root{--bg:#fff;--fg:#1c1c1e;--mut:#6b6b70;--bd:#e3e3e6;--ac:#6c4fd8;--bg2:#f5f5f7;--code:#f0f0f3;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#1e1e1e;--fg:#e6e6e6;--mut:#9a9aa0;--bd:#38383c;--ac:#a78bfa;--bg2:#2a2a2c;--code:#2d2d30}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);font:17px/1.65 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP","Segoe UI",sans-serif}
+#app{height:100%;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:4px;padding:calc(env(safe-area-inset-top,0px) + 6px) 8px 6px;border-bottom:1px solid var(--bd);background:var(--bg)}
+header button,.btn{min-width:44px;height:44px;border:0;background:none;color:var(--ac);font-size:22px;border-radius:10px}
+header button:active,.btn:active{background:var(--bg2)}
+#title{flex:1;font-weight:600;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
+#main{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:12px 16px calc(env(safe-area-inset-bottom,0px) + 40px)}
+#view{max-width:780px;margin:0 auto;word-break:break-word}
+#view h1{font-size:1.6em;line-height:1.3}#view h2{font-size:1.35em}#view h3{font-size:1.15em}
+#view h1,#view h2,#view h3,#view h4{margin:1.2em 0 .4em}
+#view img{max-width:100%;height:auto;border-radius:6px}
+#view pre{background:var(--code);padding:12px;border-radius:8px;overflow-x:auto;font-size:14px;line-height:1.45}
+#view code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:.9em}
+#view pre code{background:none;padding:0}
+#view blockquote{margin:.8em 0;padding:2px 14px;border-left:3px solid var(--ac);color:var(--mut)}
+#view .callout{border-left-color:var(--ac);background:var(--bg2);color:var(--fg);border-radius:6px}
+#view .callout b.ct{display:block;color:var(--ac)}
+#view .tw{overflow-x:auto;margin:.8em 0}
+#view table{border-collapse:collapse;font-size:15px}
+#view th,#view td{border:1px solid var(--bd);padding:6px 10px;white-space:nowrap}
+#view th{background:var(--bg2)}
+#view hr{border:0;border-top:1px solid var(--bd);margin:1.5em 0}
+#view ul,#view ol{padding-left:1.5em}
+#view mark{background:#ffe58a66;color:inherit}
+a.wl,#view a{color:var(--ac);text-decoration:none;cursor:pointer}
+a.wl.miss{opacity:.65;text-decoration:underline dotted}
+.mut{color:var(--mut);font-size:14px}
+.bl{margin-top:2em;padding-top:10px;border-top:1px solid var(--bd)}
+.bl a{display:block;padding:6px 0}
+#editor{display:none;flex-direction:column;flex:1;min-height:0}
+#ta{flex:1;width:100%;border:0;outline:0;resize:none;background:var(--bg);color:var(--fg);padding:14px 16px;font:16px/1.6 ui-monospace,Menlo,"Hiragino Sans",monospace}
+#tools{display:flex;gap:6px;padding:6px 8px calc(env(safe-area-inset-bottom,0px) + 6px);border-top:1px solid var(--bd);overflow-x:auto}
+#tools button,#sug button{border:1px solid var(--bd);background:var(--bg2);color:var(--fg);border-radius:8px;padding:8px 12px;font-size:15px;white-space:nowrap}
+#sug{display:flex;gap:6px;padding:6px 8px;overflow-x:auto;border-top:1px solid var(--bd)}
+#sug[hidden]{display:none}
+#drawer{position:fixed;inset:0;background:var(--bg);z-index:10;display:none;flex-direction:column}
+#drawer.on{display:flex}
+#dh{display:flex;gap:8px;align-items:center;padding:calc(env(safe-area-inset-top,0px) + 8px) 10px 8px;border-bottom:1px solid var(--bd)}
+#q,.inp{flex:1;width:100%;font-size:16px;padding:10px 12px;border:1px solid var(--bd);border-radius:10px;background:var(--bg2);color:var(--fg);outline:0}
+#list{flex:1;overflow:auto;padding:6px 12px 20px}
+#list details{margin-left:2px}
+#list summary{padding:10px 4px;font-weight:600;list-style:none;cursor:pointer}
+#list summary::-webkit-details-marker{display:none}
+#list .in{margin-left:14px;border-left:1px solid var(--bd);padding-left:8px}
+#list a{display:block;padding:10px 6px;color:var(--fg);border-radius:8px}
+#list a:active{background:var(--bg2)}
+#list a small{display:block;color:var(--mut);font-size:13px;line-height:1.35}
+#df{display:flex;gap:6px;flex-wrap:wrap;padding:8px 10px calc(env(safe-area-inset-bottom,0px) + 8px);border-top:1px solid var(--bd)}
+#df button{flex:1;border:1px solid var(--bd);background:var(--bg2);color:var(--fg);border-radius:10px;padding:10px;font-size:14px;white-space:nowrap}
+#set{position:fixed;inset:0;background:var(--bg);z-index:20;display:none;overflow:auto;padding:calc(env(safe-area-inset-top,0px) + 20px) 18px 40px}
+#set.on{display:block}
+#set label{display:block;margin:14px 0 4px;font-weight:600;font-size:15px}
+#set .go{width:100%;margin-top:20px;padding:13px;border:0;border-radius:10px;background:var(--ac);color:#fff;font-size:17px}
+#set .go.sec{background:var(--bg2);color:var(--fg)}
+#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 70px);transform:translateX(-50%);background:#000c;color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:30;max-width:90%;text-align:center}
+#toast.on{opacity:1}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <button id="bFiles" aria-label="Danh sách">☰</button>
+    <button id="bBack" aria-label="Quay lại">‹</button>
+    <div id="title">Vault</div>
+    <button id="bCancel" aria-label="Hủy" style="display:none">✕</button>
+    <button id="bEdit" aria-label="Sửa">✎</button>
+  </header>
+  <div id="main"><div id="view"><p class="mut">Bấm ☰ để mở danh sách ghi chú.</p></div></div>
+  <div id="editor">
+    <textarea id="ta" spellcheck="false" autocapitalize="off" autocorrect="off"></textarea>
+    <div id="sug" hidden></div>
+    <div id="tools">
+      <button data-i="[[|">[[ ]]</button>
+      <button data-i="- [ ] |">☐</button>
+      <button data-i="- |">•</button>
+      <button data-i="# |">#</button>
+      <button data-i="**|**">B</button>
+      <button data-i="`|`">‹›</button>
+      <button data-i="> |">❝</button>
+    </div>
+  </div>
+</div>
+
+<div id="drawer">
+  <div id="dh">
+    <input id="q" type="search" placeholder="Tìm tên file / nội dung" autocomplete="off">
+    <button class="btn" id="bClose" style="color:var(--fg)">✕</button>
+  </div>
+  <div id="list"></div>
+  <div id="df">
+    <button id="bNew">＋ Ghi chú</button>
+    <button id="bIdx">Lập chỉ mục</button>
+    <button id="bReload">Tải lại</button>
+    <button id="bSet">Cài đặt</button>
+  </div>
+</div>
+
+<div id="set">
+  <h2 style="margin-top:0">Kết nối GitHub</h2>
+  <p class="mut">Token chỉ lưu trong trình duyệt của máy này. Tạo Fine-grained token, chỉ chọn đúng repo chứa vault, quyền <b>Contents: Read and write</b>.</p>
+  <label>Repo (owner/repo)</label>
+  <input class="inp" id="sRepo" placeholder="username/ten-repo" autocapitalize="off" autocorrect="off">
+  <label>Branch (để trống = mặc định)</label>
+  <input class="inp" id="sBranch" placeholder="main" autocapitalize="off" autocorrect="off">
+  <label>Personal access token</label>
+  <input class="inp" id="sToken" type="password" placeholder="github_pat_..." autocapitalize="off" autocorrect="off">
+  <label>Thư mục gốc vault trong repo (để trống nếu ở root)</label>
+  <input class="inp" id="sRoot" placeholder="vd: notes" autocapitalize="off" autocorrect="off">
+  <button class="go" id="sSave">Lưu và tải</button>
+  <button class="go sec" id="sOut">Xóa token và cache</button>
+  <button class="go sec" id="sCancel">Đóng</button>
+</div>
+<div id="toast"></div>
+
+<script>
+'use strict';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const unesc=s=>s.replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&amp;/g,'&');
+const nfc=s=>s.normalize('NFC');
+const enc=p=>p.split('/').map(encodeURIComponent).join('/');
+const stem=p=>p.split('/').pop().replace(/\.md$/i,'');
+const dirOf=p=>p.includes('/')?p.slice(0,p.lastIndexOf('/')+1):'';
+const store={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},
+  set:(k,v)=>{try{localStorage.setItem(k,v);return true}catch(e){return false}},
+  del:k=>{try{localStorage.removeItem(k)}catch(e){}}};
+let cfg={};try{cfg=JSON.parse(store.get('cfg')||'{}')}catch(e){}
+const S={files:new Map(),md:[],byName:new Map(),pathLow:new Map(),text:new Map(),bl:new Map(),idx:false,cur:null,src:'',edit:false,urls:new Map()};
+
+function toast(m,ms=2400){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),ms)}
+const OR=()=>cfg.repo.split('/');
+async function gh(path,o={}){
+  const h={'Authorization':'Bearer '+cfg.token,'Accept':o.accept||'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'};
+  if(o.body)h['Content-Type']='application/json';
+  const r=await fetch('https://api.github.com'+path,{method:o.method||'GET',headers:h,body:o.body});
+  if(!r.ok){let m=String(r.status);try{m+=' '+(await r.json()).message}catch(e){}const e=new Error(m);e.status=r.status;throw e}
+  return r;
+}
+const contentsUrl=p=>{const[o,r]=OR();return `/repos/${o}/${r}/contents/${enc(p)}`};
+
+/* ---------- tree / index ---------- */
+function setTree(items){
+  S.files=new Map(items.map(x=>[x.path,x.sha]));
+  S.md=[];S.byName=new Map();S.pathLow=new Map();
+  const root=(cfg.root||'').replace(/^\/+|\/+$/g,'');
+  for(const p of S.files.keys()){
+    if(p.split('/').some(s=>s.startsWith('.')))continue;
+    if(root&&!p.startsWith(root+'/'))continue;
+    const n=p.split('/').pop();
+    const isMd=/\.md$/i.test(n);
+    if(isMd)S.md.push(p);
+    const key=nfc(isMd?n.slice(0,-3):n).toLowerCase();
+    if(!S.byName.has(key))S.byName.set(key,[]);
+    S.byName.get(key).push(p);
+    S.pathLow.set(nfc(p).toLowerCase(),p);
+  }
+  S.md.sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+  buildBL();renderList();
+}
+function persistTree(){store.set('tree:'+cfg.repo,JSON.stringify([...S.files].map(([path,sha])=>({path,sha}))))}
+async function loadTree(){
+  const[o,r]=OR();
+  if(!cfg.branch){const j=await(await gh(`/repos/${o}/${r}`)).json();cfg.branch=j.default_branch;store.set('cfg',JSON.stringify(cfg))}
+  const j=await(await gh(`/repos/${o}/${r}/git/trees/${encodeURIComponent(cfg.branch)}?recursive=1`)).json();
+  if(j.truncated)toast('Repo quá lớn, danh sách bị cắt bớt');
+  setTree(j.tree.filter(x=>x.type==='blob').map(x=>({path:x.path,sha:x.sha})));
+  persistTree();
+}
+function resolve(t,from){
+  t=nfc(t.trim()).replace(/\\/g,'/').replace(/^\/+/,'');if(!t)return null;
+  const low=t.toLowerCase();
+  if(S.pathLow.has(low))return S.pathLow.get(low);
+  if(S.pathLow.has(low+'.md'))return S.pathLow.get(low+'.md');
+  const base=low.split('/').pop();
+  const c=S.byName.get(base)||S.byName.get(base.replace(/\.md$/,''))||[];
+  if(!c.length)return null;
+  let cand=c;
+  if(low.includes('/')){const f=c.filter(p=>{const pl=nfc(p).toLowerCase();return pl.endsWith(low)||pl.endsWith(low+'.md')});if(f.length)cand=f}
+  if(cand.length===1)return cand[0];
+  const sc=p=>{const a=(from||'').split('/'),b=p.split('/');let i=0;while(i<a.length-1&&i<b.length-1&&a[i]===b[i])i++;return i};
+  return cand.slice().sort((x,y)=>sc(y)-sc(x))[0];
+}
+function relPath(from,rel){
+  const parts=(dirOf(from)+decodeURI(rel)).split('/'),o=[];
+  for(const s of parts){if(s==='..')o.pop();else if(s!=='.'&&s!=='')o.push(s)}
+  return o.join('/');
+}
+function buildBL(){
+  S.bl=new Map();
+  for(const p of S.md){
+    const t=S.text.get(S.files.get(p));if(!t)continue;
+    for(const m of t.matchAll(/\[\[([^\]|#]+)/g)){
+      const d=resolve(m[1],p);
+      if(d&&d!==p){if(!S.bl.has(d))S.bl.set(d,new Set());S.bl.get(d).add(p)}
+    }
+  }
+}
+
+/* ---------- content ---------- */
+function cacheSet(sha,t){if(!store.set('c:'+sha,t)){try{Object.keys(localStorage).filter(k=>k.startsWith('c:')).forEach(k=>localStorage.removeItem(k))}catch(e){}store.set('c:'+sha,t)}}
+async function getText(p){
+  const sha=S.files.get(p);
+  if(S.text.has(sha))return S.text.get(sha);
+  let t=store.get('c:'+sha);
+  if(t==null){
+    const r=await gh(contentsUrl(p)+'?ref='+encodeURIComponent(cfg.branch),{accept:'application/vnd.github.raw+json'});
+    t=await r.text();cacheSet(sha,t);
+  }
+  S.text.set(sha,t);return t;
+}
+async function blobUrl(p){
+  const sha=S.files.get(p);
+  if(S.urls.has(sha))return S.urls.get(sha);
+  const r=await gh(contentsUrl(p)+'?ref='+encodeURIComponent(cfg.branch),{accept:'application/vnd.github.raw+json'});
+  let b=await r.blob();
+  if(/\.pdf$/i.test(p))b=b.slice(0,b.size,'application/pdf');
+  else if(/\.svg$/i.test(p))b=b.slice(0,b.size,'image/svg+xml');
+  const u=URL.createObjectURL(b);S.urls.set(sha,u);return u;
+}
+function b64(s){const b=new TextEncoder().encode(s);let bin='';for(let i=0;i<b.length;i+=0x8000)bin+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000));return btoa(bin)}
+
+/* ---------- markdown ---------- */
+function inline(s,from){
+  const codes=[];
+  s=s.replace(/`([^`]+)`/g,(m,c)=>{codes.push(c);return '\u0000'+(codes.length-1)+'\u0000'});
+  s=esc(s);
+  s=s.replace(/\*\*(.+?)\*\*/g,'<b>$1</b>')
+     .replace(/(^|[^*\w])\*([^*\n]+?)\*(?!\*)/g,'$1<i>$2</i>')
+     .replace(/~~(.+?)~~/g,'<del>$1</del>')
+     .replace(/==(.+?)==/g,'<mark>$1</mark>');
+  s=s.replace(/!\[\[([^\]|]+?)(?:\|([^\]]*))?\]\]/g,(m,t)=>{
+    const p=resolve(unesc(t),from);
+    if(!p)return `<span class="mut">${m}</span>`;
+    if(/\.md$/i.test(p))return `<a class="wl" data-p="${esc(p)}">${t}</a>`;
+    if(/\.(png|jpe?g|gif|webp|svg|bmp|heic)$/i.test(p))return `<img data-p="${esc(p)}" alt="${t}">`;
+    return `<a class="wl" data-p="${esc(p)}">${t}</a>`;
+  });
+  s=s.replace(/\[\[([^\]|#]+)(#[^\]|]*)?(?:\|([^\]]*))?\]\]/g,(m,t,h,a)=>{
+    const p=resolve(unesc(t),from);
+    return `<a class="wl${p?'':' miss'}" data-t="${t}"${p?` data-p="${esc(p)}"`:''}>${a||(t+(h||''))}</a>`;
+  });
+  s=s.replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+&quot;[^)]*&quot;)?\)/g,(m,alt,u)=>{
+    if(/^https?:/i.test(u))return `<img src="${u}" alt="${alt}">`;
+    const p=S.files.has(relPath(from,unesc(u)))?relPath(from,unesc(u)):resolve(unesc(u),from);
+    return p?`<img data-p="${esc(p)}" alt="${alt}">`:m;
+  });
+  s=s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g,(m,t,u)=>{
+    if(/^(https?:|mailto:)/i.test(u))return `<a href="${u}" target="_blank" rel="noopener">${t}</a>`;
+    const p=S.files.has(relPath(from,unesc(u)))?relPath(from,unesc(u)):resolve(unesc(u),from);
+    return p?`<a class="wl" data-p="${esc(p)}">${t}</a>`:t;
+  });
+  return s.replace(/\u0000(\d+)\u0000/g,(m,i)=>`<code>${esc(codes[i])}</code>`);
+}
+const LI=/^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
+const TSEP=/^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+function isStart(l,n){return /^\s*(```|~~~)/.test(l)||/^(#{1,6})\s/.test(l)||/^\s*>/.test(l)||LI.test(l)||/^\s*([-*_])(\s*\1){2,}\s*$/.test(l)||(l.includes('|')&&n!=null&&TSEP.test(n))}
+function renderList(items,from){
+  let h='';const st=[];
+  for(const it of items){
+    while(st.length&&it.indent<st[st.length-1].indent)h+=`</li></${st.pop().tag}>`;
+    const top=st[st.length-1];
+    const tag=it.ord?'ol':'ul';
+    if(!top||it.indent>top.indent){st.push({indent:it.indent,tag});h+=`<${tag}>`}else h+='</li>';
+    const cb=it.text.match(/^\[( |x|X)\]\s+(.*)$/);
+    h+=cb?`<li style="list-style:none;margin-left:-1.2em"><input type="checkbox" disabled ${cb[1]!==' '?'checked':''}> ${inline(cb[2],from)}`:`<li>${inline(it.text,from)}`;
+  }
+  while(st.length)h+=`</li></${st.pop().tag}>`;
+  return h;
+}
+function blocks(src,from){
+  const L=src.split('\n'),out=[];let i=0,m;
+  while(i<L.length){
+    const l=L[i];
+    if(m=l.match(/^\s*(```|~~~)/)){const f=m[1];const buf=[];i++;while(i<L.length&&!L[i].trim().startsWith(f)){buf.push(L[i]);i++}i++;out.push(`<pre><code>${esc(buf.join('\n'))}</code></pre>`);continue}
+    if(/^\s*$/.test(l)){i++;continue}
+    if(m=l.match(/^(#{1,6})\s+(.*?)\s*#*\s*$/)){out.push(`<h${m[1].length}>${inline(m[2],from)}</h${m[1].length}>`);i++;continue}
+    if(/^\s*([-*_])(\s*\1){2,}\s*$/.test(l)){out.push('<hr>');i++;continue}
+    if(/^\s*>/.test(l)){
+      const buf=[];while(i<L.length&&/^\s*>/.test(L[i])){buf.push(L[i].replace(/^\s*>\s?/,''));i++}
+      const c=buf[0].match(/^\[!(\w+)\][+-]?\s*(.*)$/);
+      if(c){out.push(`<blockquote class="callout"><b class="ct">${esc(c[2]||c[1])}</b>${blocks(buf.slice(1).join('\n'),from)}</blockquote>`)}
+      else out.push(`<blockquote>${blocks(buf.join('\n'),from)}</blockquote>`);
+      continue;
+    }
+    if(l.includes('|')&&i+1<L.length&&TSEP.test(L[i+1])){
+      const cells=r=>r.trim().replace(/^\||\|$/g,'').split('|').map(c=>c.trim());
+      const hd=cells(l);i+=2;const rows=[];
+      while(i<L.length&&L[i].includes('|')&&!/^\s*$/.test(L[i])){rows.push(cells(L[i]));i++}
+      out.push(`<div class="tw"><table><thead><tr>${hd.map(c=>`<th>${inline(c,from)}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(c=>`<td>${inline(c,from)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`);
+      continue;
+    }
+    if(LI.test(l)){
+      const items=[];
+      while(i<L.length){
+        const mm=L[i].match(LI);
+        if(mm){items.push({indent:mm[1].replace(/\t/g,'    ').length,ord:/\d/.test(mm[2]),text:mm[3]});i++}
+        else if(/^\s+\S/.test(L[i])&&items.length){items[items.length-1].text+=' '+L[i].trim();i++}
+        else if(/^\s*$/.test(L[i])&&i+1<L.length&&LI.test(L[i+1]))i++;
+        else break;
+      }
+      out.push(renderList(items,from));continue;
+    }
+    const buf=[l];i++;
+    while(i<L.length&&!/^\s*$/.test(L[i])&&!isStart(L[i],L[i+1])){buf.push(L[i]);i++}
+    out.push(`<p>${buf.map(x=>inline(x,from)).join('<br>')}</p>`);
+  }
+  return out.join('\n');
+}
+const md2html=(src,from)=>blocks(src.replace(/\r\n?/g,'\n').replace(/^---\n[\s\S]*?\n---\n?/,''),from);
+
+/* ---------- views ---------- */
+function setMode(edit){
+  S.edit=edit;
+  $('#main').style.display=edit?'none':'';
+  $('#editor').style.display=edit?'flex':'none';
+  $('#bEdit').textContent=edit?'💾':'✎';
+  $('#bCancel').style.display=edit?'':'none';
+  $('#bBack').style.display=edit?'none':'';
+  $('#bFiles').style.display=edit?'none':'';
+}
+function route(){
+  let p='';try{p=decodeURIComponent(location.hash.slice(1))}catch(e){}
+  if(p&&S.files.has(p))show(p);else if(!S.cur)openDrawer();
+}
+function go(p){
+  if(location.hash.slice(1)===encodeURIComponent(p))show(p);else location.hash=encodeURIComponent(p);
+}
+async function show(p){
+  closeDrawer();setMode(false);S.cur=p;
+  $('#title').textContent=stem(p);
+  const v=$('#view');v.innerHTML='<p class="mut">Đang tải…</p>';
+  try{
+    const t=await getText(p);if(S.cur!==p)return;
+    S.src=t;
+    v.innerHTML=md2html(t,p)+backlinks(p);
+    hydrate();$('#main').scrollTop=0;
+  }catch(e){v.innerHTML=`<p class="mut">Lỗi tải: ${esc(e.message)}</p>`}
+}
+function backlinks(p){
+  buildBL();
+  const s=S.bl.get(p);
+  if(!s&&S.idx)return '';
+  if(!s)return `<div class="bl mut">Backlink chưa có. Mở ☰ rồi bấm "Lập chỉ mục".</div>`;
+  return `<div class="bl"><div class="mut">Liên kết đến note này</div>${[...s].map(x=>`<a class="wl" data-p="${esc(x)}">${esc(stem(x))}</a>`).join('')}</div>`;
+}
+function hydrate(){
+  document.querySelectorAll('#view img[data-p]').forEach(async im=>{
+    try{im.src=await blobUrl(im.dataset.p)}catch(e){im.alt='[không tải được ảnh]'}
+  });
+}
+$('#view').addEventListener('click',async e=>{
+  const a=e.target.closest('a.wl');if(!a)return;
+  e.preventDefault();
+  const p=a.dataset.p;
+  if(p){
+    if(/\.md$/i.test(p))go(p);
+    else{try{const u=await blobUrl(p);window.open(u,'_blank')}catch(err){toast('Lỗi: '+err.message)}}
+    return;
+  }
+  const name=a.dataset.t;
+  if(name&&confirm(`Chưa có "${name}". Tạo mới?`))createNote(dirOf(S.cur)+name.replace(/[\\:*?"<>|]/g,'')+'.md');
+});
+
+/* ---------- edit / save / create ---------- */
+const ta=$('#ta');
+function startEdit(){
+  if(!S.cur)return;
+  let t=S.src;
+  const d=store.get('draft:'+S.cur);
+  if(d!=null&&d!==t&&confirm('Có bản nháp chưa lưu. Khôi phục?'))t=d;
+  ta.value=t;setMode(true);ta.focus();
+}
+function cancelEdit(){setMode(false)}
+async function save(){
+  const t=ta.value,p=S.cur;
+  if(t===S.src){setMode(false);return}
+  const sha=S.files.get(p);
+  toast('Đang lưu…',8000);
+  try{
+    const r=await gh(contentsUrl(p),{method:'PUT',body:JSON.stringify({message:'Update '+p+' (mobile)',content:b64(t),sha,branch:cfg.branch})});
+    const j=await r.json(),ns=j.content.sha;
+    S.files.set(p,ns);S.text.set(ns,t);cacheSet(ns,t);S.src=t;
+    store.del('draft:'+p);persistTree();
+    setMode(false);
+    $('#view').innerHTML=md2html(t,p)+backlinks(p);hydrate();
+    toast('Đã lưu và commit');
+  }catch(e){
+    if(e.status===409||e.status===422)toast('Xung đột: file đã đổi trên GitHub. Bản nháp được giữ; bấm Tải lại rồi sửa lại.',6000);
+    else toast('Lỗi lưu: '+e.message,6000);
+  }
+}
+async function createNote(path,text=''){
+  if(S.files.has(path)){go(path);return}
+  try{
+    const r=await gh(contentsUrl(path),{method:'PUT',body:JSON.stringify({message:'Create '+path+' (mobile)',content:b64(text),branch:cfg.branch})});
+    const j=await r.json();
+    S.files.set(path,j.content.sha);S.text.set(j.content.sha,text);
+    setTree([...S.files].map(([path,sha])=>({path,sha})));persistTree();
+    S.cur=path;S.src=text;location.hash=encodeURIComponent(path);
+    $('#title').textContent=stem(path);startEdit();
+  }catch(e){toast('Lỗi tạo: '+e.message,5000)}
+}
+ta.addEventListener('input',()=>{if(S.cur)store.set('draft:'+S.cur,ta.value);suggest()});
+function suggest(){
+  const box=$('#sug'),c=ta.selectionStart;
+  const m=ta.value.slice(0,c).match(/\[\[([^\]\n|#]*)$/);
+  if(!m){box.hidden=true;return}
+  const q=nfc(m[1].toLowerCase());
+  const r=S.md.filter(p=>nfc(stem(p).toLowerCase()).includes(q)).slice(0,10);
+  box.innerHTML=r.map(p=>`<button data-n="${esc(stem(p))}">${esc(stem(p))}</button>`).join('');
+  box.hidden=!r.length;box.dataset.len=m[1].length;
+}
+$('#sug').addEventListener('pointerdown',e=>e.preventDefault());
+$('#sug').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  const c=ta.selectionStart,len=+$('#sug').dataset.len;
+  ta.setRangeText(b.dataset.n+']]',c-len,c,'end');
+  store.set('draft:'+S.cur,ta.value);$('#sug').hidden=true;ta.focus();
+});
+$('#tools').addEventListener('pointerdown',e=>e.preventDefault());
+$('#tools').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  const[a,z]=b.dataset.i.split('|');
+  const s=ta.selectionStart,en=ta.selectionEnd,sel=ta.value.slice(s,en);
+  ta.setRangeText(a+sel+(z||''),s,en,'end');
+  if(!sel&&z)ta.selectionStart=ta.selectionEnd=s+a.length;
+  store.set('draft:'+S.cur,ta.value);suggest();ta.focus();
+});
+
+/* ---------- drawer / list ---------- */
+function openDrawer(){$('#drawer').classList.add('on');renderList()}
+function closeDrawer(){$('#drawer').classList.remove('on')}
+function renderList(){
+  const el=$('#list');if(!el)return;
+  const q=nfc($('#q').value.trim().toLowerCase());
+  if(q){
+    const res=[];
+    for(const p of S.md){
+      const nameHit=nfc(p).toLowerCase().includes(q);
+      let snip='';
+      if(S.idx){
+        const t=S.text.get(S.files.get(p))||'';const tl=nfc(t).toLowerCase();const k=tl.indexOf(q);
+        if(k>=0){snip=t.slice(Math.max(0,k-30),k+60).replace(/\s+/g,' ')}
+        else if(!nameHit)continue;
+      }else if(!nameHit)continue;
+      res.push({p,snip});if(res.length>=100)break;
+    }
+    el.innerHTML=res.map(r=>`<a data-p="${esc(r.p)}">${esc(stem(r.p))}<small>${esc(dirOf(r.p))}${r.snip?' · '+esc(r.snip):''}</small></a>`).join('')||'<p class="mut">Không có kết quả.'+(S.idx?'':' Bấm "Lập chỉ mục" để tìm theo nội dung.')+'</p>';
+    return;
+  }
+  const root={d:new Map(),f:[]};
+  const rp=(cfg.root||'').replace(/^\/+|\/+$/g,'');
+  for(const p of S.md){
+    const rel=rp?p.slice(rp.length+1):p;
+    const seg=rel.split('/');let n=root;
+    for(let i=0;i<seg.length-1;i++){if(!n.d.has(seg[i]))n.d.set(seg[i],{d:new Map(),f:[]});n=n.d.get(seg[i])}
+    n.f.push(p);
+  }
+  const cnt=n=>n.f.length+[...n.d.values()].reduce((a,x)=>a+cnt(x),0);
+  const has=(n,p)=>n.f.includes(p)||[...n.d.values()].some(x=>has(x,p));
+  const rec=n=>[...n.d].map(([k,v])=>`<details${S.cur&&has(v,S.cur)?' open':''}><summary>📁 ${esc(k)} <span class="mut">${cnt(v)}</span></summary><div class="in">${rec(v)}</div></details>`).join('')
+    +n.f.map(p=>`<a data-p="${esc(p)}">${esc(stem(p))}</a>`).join('');
+  el.innerHTML=S.md.length?rec(root):'<p class="mut">Chưa có file .md nào.</p>';
+}
+$('#list').addEventListener('click',e=>{const a=e.target.closest('a[data-p]');if(a){go(a.dataset.p)}});
+$('#q').addEventListener('input',renderList);
+async function buildIdx(){
+  const q=[...S.md];let n=0;
+  async function w(){while(q.length){const p=q.pop();try{await getText(p)}catch(e){}n++;if(n%10===0)toast(`Lập chỉ mục ${n}/${S.md.length}`,1200)}}
+  await Promise.all(Array.from({length:6},w));
+  S.idx=true;buildBL();renderList();toast('Đã lập chỉ mục '+S.md.length+' note');
+}
+
+/* ---------- settings / boot ---------- */
+function openSettings(){
+  $('#sRepo').value=cfg.repo||'';$('#sBranch').value=cfg.branch||'';$('#sToken').value=cfg.token||'';$('#sRoot').value=cfg.root||'';
+  $('#set').classList.add('on');
+}
+$('#sSave').onclick=async()=>{
+  cfg={repo:$('#sRepo').value.trim().replace(/^https?:\/\/github\.com\//,'').replace(/\.git$/,''),branch:$('#sBranch').value.trim(),token:$('#sToken').value.trim(),root:$('#sRoot').value.trim()};
+  if(!/^[^/\s]+\/[^/\s]+$/.test(cfg.repo)||!cfg.token){toast('Cần repo dạng owner/repo và token');return}
+  store.set('cfg',JSON.stringify(cfg));
+  $('#set').classList.remove('on');
+  try{toast('Đang tải danh sách…',8000);await loadTree();toast('Đã tải '+S.md.length+' note');S.cur=null;route();if(!S.cur)openDrawer()}
+  catch(e){toast('Lỗi: '+e.message,6000);openSettings()}
+};
+$('#sOut').onclick=()=>{
+  if(!confirm('Xóa token và toàn bộ cache trên máy này?'))return;
+  try{localStorage.clear()}catch(e){}
+  cfg={};S.files=new Map();S.md=[];S.text=new Map();renderList();openSettings();
+};
+$('#sCancel').onclick=()=>$('#set').classList.remove('on');
+$('#bFiles').onclick=openDrawer;
+$('#bClose').onclick=closeDrawer;
+$('#bBack').onclick=()=>history.back();
+$('#bEdit').onclick=()=>S.edit?save():startEdit();
+$('#bCancel').onclick=cancelEdit;
+$('#bSet').onclick=()=>{closeDrawer();openSettings()};
+$('#bIdx').onclick=buildIdx;
+$('#bNew').onclick=()=>{
+  const n=prompt('Tên ghi chú mới (có thể kèm thư mục, vd: 宮本橋/メモ):');
+  if(!n)return;
+  const base=(cfg.root?cfg.root.replace(/^\/+|\/+$/g,'')+'/':'');
+  createNote(base+n.replace(/[\\:*?"<>|]/g,'').replace(/\.md$/i,'')+'.md','# '+n.split('/').pop()+'\n\n');
+};
+$('#bReload').onclick=async()=>{
+  try{toast('Đang tải lại…',6000);await loadTree();S.idx=false;if(S.cur&&S.files.has(S.cur))await show(S.cur);else renderList();openDrawer();toast('Đã cập nhật')}
+  catch(e){toast('Lỗi: '+e.message,5000)}
+};
+window.addEventListener('hashchange',route);
+(async function boot(){
+  if(!cfg.token||!cfg.repo){openSettings();return}
+  const c=store.get('tree:'+cfg.repo);
+  if(c){try{setTree(JSON.parse(c));route()}catch(e){}}
+  try{await loadTree();if(!S.cur)route()}
+  catch(e){toast('Không tải được: '+e.message,5000);if(!c)openSettings()}
+})();
+</script>
+</body>
+</html>
