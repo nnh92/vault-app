@@ -81,6 +81,24 @@ a.wl.miss{opacity:.65;text-decoration:underline dotted}
 .props .pv{flex:1;min-width:0;word-break:break-word}
 .props select,.props input[type=date]{font-size:16px;padding:4px 6px;border:1px solid var(--bd);border-radius:8px;background:var(--bg2);color:var(--fg)}
 .chip{display:inline-block;margin:0 6px 4px 0;padding:0 8px;border-radius:10px;background:var(--bg2);border:1px solid var(--bd)}
+
+.props input[type=text],.props input[type=number]{width:100%;max-width:340px;font-size:16px;padding:4px 6px;border:1px solid var(--bd);border-radius:8px;background:var(--bg2);color:var(--fg)}
+.props button,.subs button{border:1px solid var(--bd);background:var(--bg2);color:var(--fg);border-radius:8px;padding:4px 10px;font-size:14px}
+.chip .x{margin-left:6px;cursor:pointer;color:var(--mut)}
+.subs{margin:0 0 14px;border:1px solid var(--bd);border-radius:10px;padding:6px 12px;font-size:15px}
+.subs-h{display:flex;gap:10px;align-items:center;padding:4px 0}.subs-h button{margin-left:auto}
+.sub{display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-top:1px solid var(--bd)}
+.sub .chk{flex:none;width:32px;height:32px;border-radius:16px;padding:0;font-size:16px}
+.sub.done .st a{color:var(--mut);text-decoration:line-through}
+.sub .st{display:flex;flex-direction:column;min-width:0}
+.dvq{margin:.6em 0}
+#pick{position:fixed;inset:0;z-index:40;background:var(--bg);display:flex;flex-direction:column}
+#pick .pk-h{display:flex;gap:8px;padding:calc(env(safe-area-inset-top,0px) + 10px) 10px 8px;border-bottom:1px solid var(--bd)}
+#pick input{flex:1;font-size:16px;padding:10px 12px;border:1px solid var(--bd);border-radius:10px;background:var(--bg2);color:var(--fg)}
+#pick button{border:0;background:none;color:var(--fg);font-size:22px;width:44px}
+#pick .pk-l{flex:1;overflow:auto;padding:6px 12px}
+#pick .pk-l a{display:block;padding:10px 6px;color:var(--fg)}
+#pick small{display:block;color:var(--mut);font-size:13px}
 </style>
 </head>
 <body>
@@ -215,7 +233,7 @@ function relPath(from,rel){
   for(const s of parts){if(s==='..')o.pop();else if(s!=='.'&&s!=='')o.push(s)}
   return o.join('/');
 }
-function buildBL(){
+function buildBL_old(){
   S.bl=new Map();
   for(const p of S.md){
     const t=S.text.get(S.files.get(p));if(!t)continue;
@@ -303,13 +321,18 @@ function parseFm(text){
   }
   return {data,keys};
 }
+function yq(v){
+  v=String(v);
+  return /^[\p{L}\p{N}_][\p{L}\p{N}_ .\/-]*$/u.test(v)&&!/^(true|false|null|yes|no|on|off)$/i.test(v)&&!/^[\d.]+$/.test(v)&&!/\s$/.test(v)?v:JSON.stringify(v);
+}
 function setFmField(text,key,val){
   const nl=text.includes('\r\n')?'\r\n':'\n';
   const lines=text.split(/\r?\n/);
-  if(/[:#\[\]{}&*!|>'"%@`,]|^\s|\s$|^-/.test(val))val=JSON.stringify(val);
+  const arr=Array.isArray(val);
+  const out=arr?(val.length?[key+':',...val.map(x=>'  - '+yq(x))]:[]):(val===''||val==null?[]:[key+': '+(typeof val==='number'?String(val):yq(val))]);
   if(lines[0].trim()!=='---'){
-    if(val==='')return text;
-    return ['---',`${key}: ${val}`,'---',...lines].join(nl);
+    if(!out.length)return text;
+    return ['---',...out,'---',...lines].join(nl);
   }
   const end=lines.findIndex((l,i)=>i>0&&l.trim()==='---');
   if(end<0)return text;
@@ -319,8 +342,8 @@ function setFmField(text,key,val){
   if(idx>=0){
     let j=idx+1;
     while(j<end&&/^(\s+\S|-\s)/.test(lines[j]))j++;
-    lines.splice(idx,j-idx,...(val===''?[]:[`${key}: ${val}`]));
-  }else if(val!=='')lines.splice(end,0,`${key}: ${val}`);
+    lines.splice(idx,j-idx,...out);
+  }else if(out.length)lines.splice(end,0,...out);
   return lines.join(nl);
 }
 function splitFm(text){
@@ -404,7 +427,7 @@ function inline(s,from){
     const p=S.files.has(relPath(from,unesc(u)))?relPath(from,unesc(u)):resolve(unesc(u),from);
     return p?`<a class="wl" data-p="${esc(p)}">${t}</a>`:t;
   });
-  return s.replace(/\u0000(\d+)\u0000/g,(m,i)=>`<code>${esc(codes[i])}</code>`);
+  return s.replace(/\u0000(\d+)\u0000/g,(m,i)=>{const c=codes[i];return /^(\$=|=\s)/.test(c.trimStart())?`<span class="dvi" data-e="${esc(c)}">…</span>`:`<code>${esc(c)}</code>`});
 }
 const LI=/^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
 const TSEP=/^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
@@ -435,10 +458,10 @@ function blocks(src,from,base){
       while(i<L.length&&!L[i].trim().startsWith(f)){buf.push(L[i]);i++}
       i++;
       const code=buf.join('\n');
-      if(lang==='dataviewjs'||lang==='tasks'){
+      if(lang==='dataviewjs'||lang==='tasks'||lang==='dataview'){
         BLK.push({kind:lang,code});
-        out.push(`<div class="${lang==='tasks'?'tq':'dvjs'}" data-b="${BLK.length-1}"><span class="mut">Đang chạy…</span></div>`);
-      }else if(lang==='dataview')out.push(`<pre><code>${esc(code)}</code></pre><div class="mut">Truy vấn Dataview (DQL) chưa được hỗ trợ trên app này.</div>`);
+        out.push(`<div class="${lang==='tasks'?'tq':lang==='dataview'?'dvq':'dvjs'}" data-b="${BLK.length-1}"><span class="mut">Đang chạy…</span></div>`);
+      }
       else out.push(`<pre><code>${esc(code)}</code></pre>`);
       continue;
     }
@@ -511,34 +534,8 @@ async function show(p){
 function renderNote(){
   const p=S.cur,t=S.src;
   const html=md2html(t,p),blk=BLK;
-  $('#view').innerHTML=propsHtml(p,t)+html+backlinks(p);
+  $('#view').innerHTML=`<div id="pp">${panelHtml(p,t)}</div>`+html+backlinks(p);
   hydrate(blk,p);
-}
-function propsHtml(p,t){
-  const fm=parseFm(t);
-  if(!fm||!fm.keys.length)return '';
-  const obs=(k,def)=>{
-    const s=new Set(def);
-    for(const q of S.md){const r=S.pc.get(q);const v=r&&r.fm&&r.fm.data[k];if(typeof v==='string'&&v)s.add(v)}
-    return [...s];
-  };
-  const rows=fm.keys.map(k=>{
-    const v=fm.data[k];let ctl;
-    if(k==='status'||k==='priority'){
-      const opts=obs(k,k==='status'?['open','in-progress','done']:['none','low','normal','high']);
-      if(v!=null&&!opts.includes(String(v)))opts.push(String(v));
-      ctl=`<select data-fm="${esc(k)}">${opts.map(o=>`<option${String(v)===o?' selected':''}>${esc(o)}</option>`).join('')}</select>`;
-    }else if(['due','scheduled','start'].includes(k)){
-      const s=v==null?'':String(v);
-      ctl=`<input type="date" data-fm="${esc(k)}" data-suf="${esc(s.slice(10))}" value="${esc(s.slice(0,10))}">`;
-    }else if(Array.isArray(v)){
-      if(v.some(x=>/: /.test(String(x))))return '';
-      ctl=v.map(x=>`<span class="chip">${inline(String(x),p)}</span>`).join('')||'<span class="mut">—</span>';
-    }else if(v==null)ctl='<span class="mut">—</span>';
-    else ctl=inline(String(v),p);
-    return `<div class="pr"><span class="pk">${esc(k)}</span><span class="pv">${ctl}</span></div>`;
-  }).join('');
-  return `<details class="props"${fm.data.status!==undefined?' open':''}><summary>Thuộc tính</summary>${rows}</details>`;
 }
 function backlinks(p){
   buildBL();
@@ -553,10 +550,14 @@ function hydrate(blk,p){
   });
   document.querySelectorAll('#view [data-b]').forEach(el=>{
     const b=blk[+el.dataset.b];if(!b)return;
-    (b.kind==='tasks'?runTasks:runDv)(el,b.code,p);
+    (b.kind==='tasks'?runTasks:b.kind==='dataview'?runDql:runDv)(el,b.code,p);
   });
+  document.querySelectorAll('#view .dvi').forEach(sp=>runInline(sp,p));
+  fillSubs(p);
 }
 $('#view').addEventListener('click',async e=>{
+  const act=e.target.closest('[data-act]');
+  if(act){e.preventDefault();doAct(act);return}
   const il=e.target.closest('a.internal-link');
   if(il){
     e.preventDefault();
@@ -578,11 +579,15 @@ $('#view').addEventListener('click',async e=>{
 $('#view').addEventListener('change',e=>{
   const c=e.target;
   if(c.matches&&c.matches('input[data-line]')){toggleTask(c.dataset.path||S.cur,+c.dataset.line,c.checked,c);return}
+  if(c.dataset&&c.dataset.fml){
+    const arr=c.value.split(',').map(x=>x.trim().replace(/^#/,'')).filter(Boolean);
+    S.src=setFmField(S.src,c.dataset.fml,arr);queueSave(S.cur,S.src);return;
+  }
   if(c.dataset&&c.dataset.fm){
     let val=c.value;
     if(c.type==='date'&&val)val+=c.dataset.suf||'';
-    const nt=setFmField(S.src,c.dataset.fm,val);
-    S.src=nt;queueSave(S.cur,nt);
+    if(c.dataset.num&&val!==''&&!isNaN(Number(val)))val=Number(val);
+    S.src=setFmField(S.src,c.dataset.fm,val);queueSave(S.cur,S.src);
   }
 });
 
@@ -681,9 +686,19 @@ function dvPage(path){
   if(!rec)return null;
   if(rec.page)return rec.page;
   const D=luxon.DateTime;
-  const cv=v=>{if(typeof v==='string'&&DATE_RE.test(v)){const d=D.fromISO(v);return d.isValid?d:v}return v};
-  const file={name:stem(path),path,folder:dirOf(path).replace(/\/$/,''),ext:'md',link:{path,display:stem(path)},tags:rec.tags,etags:rec.tags,
+  const cv=v=>{
+    if(typeof v==='string'){
+      if(DATE_RE.test(v)){const d=D.fromISO(v);return d.isValid?d:v}
+      const m=v.match(/^\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]$/);
+      if(m){const r=resolve(m[1],path);return mkLink(r||m[1].trim(),m[2]||(r?stem(r):m[1].trim()))}
+    }
+    return v;
+  };
+  const file={name:stem(path),path,folder:dirOf(path).replace(/\/$/,''),ext:'md',link:mkLink(path),tags:rec.tags,etags:rec.tags,
     tasks:rec.tasks.map(t=>{const o={...t};for(const k of ['due','scheduled','start','created','completion','cancelled'])if(o[k])o[k]=cv(o[k]);return o})};
+  Object.defineProperty(file,'inlinks',{get:()=>[...(S.bl.get(path)||[])].map(x=>mkLink(x))});
+  Object.defineProperty(file,'outlinks',{get:()=>(S.out.get(path)||[]).map(x=>mkLink(x))});
+  Object.defineProperty(file,'day',{get:()=>/^\d{4}-\d{2}-\d{2}$/.test(stem(path))?D.fromISO(stem(path)):null});
   const page={file};
   if(rec.fm)for(const k of rec.fm.keys){
     if(k==='file')continue;
@@ -694,18 +709,9 @@ function dvPage(path){
   }
   rec.page=page;return page;
 }
-function dvPages(src){
-  let paths=S.md;
+function dvPages(src,from){
   src=(src||'').trim();
-  if(src){
-    if(/^#[^\s"]+$/.test(src)){
-      const tg=src.toLowerCase();
-      paths=paths.filter(p=>{const r=pageRec(p);return r&&r.tags.some(t=>{t=t.toLowerCase();return t===tg||t.startsWith(tg+'/')})});
-    }else if(/^"[^"]*"$/.test(src)){
-      const f=nfc(src.slice(1,-1)).toLowerCase().replace(/\/$/,'');
-      paths=paths.filter(p=>{const q=nfc(p).toLowerCase();return q.startsWith(f+'/')||q===f||q===f+'.md'});
-    }else throw new Error('dv.pages: chưa hỗ trợ nguồn '+src);
-  }
+  const paths=src?S.md.filter(srcFromString(src,from||S.cur)):S.md;
   return da(paths.map(dvPage).filter(Boolean));
 }
 const appShim={
@@ -721,33 +727,38 @@ const appShim={
 };
 function makeDv(c,from){
   const D=luxon.DateTime;
+  const put=(tag,html)=>{const e=c.createEl(tag);e.innerHTML=html;return e};
   return {
     container:c,luxon,
-    date(x){
-      if(x==null)return null;
-      if(D.isDateTime(x))return x;
-      const s=String(x).trim().toLowerCase(),t=D.now().startOf('day');
-      if(s==='today')return t;
-      if(s==='now')return D.now();
-      if(s==='tomorrow')return t.plus({days:1});
-      if(s==='yesterday')return t.minus({days:1});
-      const d=D.fromISO(String(x).trim());
-      return d.isValid?d:null;
-    },
-    pages:dvPages,
+    date:toDate,
+    pages:s=>dvPages(s,from),
     page:p=>{const r=resolve(String(p),from);return r?dvPage(r):null},
     current:()=>dvPage(from),
     isArray:Array.isArray,
-    paragraph:t=>c.createEl('p',{text:String(t)}),
-    header:(l,t)=>c.createEl('h'+l,{text:String(t)}),
-    span:t=>c.createEl('span',{text:String(t)}),
-    el:(tag,t,o)=>c.createEl(tag,{text:String(t),...(o||{})}),
-    list:a=>{const ul=c.createEl('ul');for(const x of a)ul.createEl('li',{text:String(x)})},
+    fileLink:(p,embed,disp)=>mkLink(resolve(String(p),from)||String(p),disp),
+    paragraph:t=>put('p',fmtVal(t,from)),
+    header:(l,t)=>put('h'+Math.min(6,Math.max(1,l)),fmtVal(t,from)),
+    span:t=>put('span',fmtVal(t,from)),
+    el:(tag,t,o)=>{const e=put(tag,fmtVal(t,from));if(o&&o.cls)e.className=o.cls;return e},
+    list:a=>{const ul=c.createEl('ul');for(const x of a){ul.createEl('li').innerHTML=fmtVal(x,from)}},
     table:(h,rows)=>{
       const tb=c.createEl('table'),tr=tb.createEl('thead').createEl('tr');
-      h.forEach(x=>tr.createEl('th',{text:String(x)}));
+      h.forEach(x=>{tr.createEl('th').innerHTML=fmtVal(x,from)});
       const bd=tb.createEl('tbody');
-      for(const r of rows){const q=bd.createEl('tr');r.forEach(x=>q.createEl('td',{text:String(x??'')}))}
+      for(const r of rows){const q=bd.createEl('tr');r.forEach(x=>{q.createEl('td').innerHTML=fmtVal(x,from)})}
+    },
+    taskList:(tasks,grp)=>{
+      const byF=new Map();
+      for(const t of tasks){if(!byF.has(t.path))byF.set(t.path,[]);byF.get(t.path).push(t)}
+      for(const[p,ts]of byF){
+        if(grp!==false)put('h5',fmtVal(mkLink(p),from));
+        const ul=c.createEl('ul',{attr:{style:'padding-left:0'}});
+        for(const t of ts){
+          const li=ul.createEl('li',{cls:'task'+(t.completed?' done':'')});
+          const cb=li.createEl('input',{type:'checkbox'});cb.checked=!!t.completed;cb.dataset.path=t.path;cb.dataset.line=String(t.line);
+          li.createSpan().innerHTML=inline(String(t.text),p);
+        }
+      }
     }
   };
 }
@@ -755,6 +766,7 @@ async function runDv(el,code,from){
   try{
     await ensureIndex();
     if(!el.isConnected)return;
+    buildBL();
     el.replaceChildren();
     await new AsyncFunction('dv','app','luxon',code)(makeDv(el,from),appShim,luxon);
   }catch(e){
@@ -886,6 +898,764 @@ async function runTasks(el,code,from){
   }catch(e){
     el.replaceChildren();
     el.createEl('pre',{text:'Lỗi tasks: '+((e&&e.stack)||e)});
+  }
+}
+
+/* ---------- Dataview DQL ---------- */
+const mkLink=(path,display)=>({__link:true,path,display:display||stem(path),toString(){return '[['+this.path+(this.display&&this.display!==stem(this.path)?'|'+this.display:'')+']]'}});
+const isLink=v=>!!v&&v.__link===true;
+const isDT=v=>luxon.DateTime.isDateTime(v);
+const isDur=v=>luxon.Duration.isDuration(v);
+const UNITS={year:'years',yr:'years',month:'months',week:'weeks',wk:'weeks',day:'days',hour:'hours',hr:'hours',minute:'minutes',min:'minutes',second:'seconds',sec:'seconds'};
+function parseDur(s){
+  const o={};let any=false;
+  for(const m of String(s).matchAll(/(-?\d+(?:\.\d+)?)\s*(years?|yrs?|months?|weeks?|wks?|days?|hours?|hrs?|minutes?|mins?|seconds?|secs?|[ywdhms])\b/gi)){
+    let u=m[2].toLowerCase().replace(/s$/,'');
+    u=({y:'year',w:'week',d:'day',h:'hour',m:'minute',s:'second'})[u]||u;
+    const k=UNITS[u];if(!k)continue;
+    o[k]=(o[k]||0)+Number(m[1]);any=true;
+  }
+  return any?luxon.Duration.fromObject(o):null;
+}
+function humanDur(d){
+  const x=d.shiftTo('years','months','days','hours','minutes','seconds');
+  const parts=[];
+  for(const u of ['years','months','days','hours','minutes','seconds']){
+    let v=x[u];if(!v)continue;
+    v=Math.round(v*100)/100;
+    parts.push(v+' '+(Math.abs(v)===1?u.slice(0,-1):u));
+  }
+  return parts.join(', ')||'0 seconds';
+}
+function tokenize(src){
+  const T=[];let i=0;const n=src.length;
+  while(i<n){
+    const c=src[i];
+    if(/\s/.test(c)){i++;continue}
+    const st=i,rest=src.slice(i);let m;
+    if(m=rest.match(/^\[\[([^\]]+)\]\]/)){i+=m[0].length;T.push({t:'link',v:m[1],s:st,e:i});continue}
+    if(c==='"'||c==="'"){
+      let j=i+1,s='';
+      while(j<n&&src[j]!==c){if(src[j]==='\\'&&j+1<n){j++;s+=src[j]==='n'?'\n':src[j]}else s+=src[j];j++}
+      i=j+1;T.push({t:'str',v:s,s:st,e:i});continue;
+    }
+    if(m=rest.match(/^\d+(?:\.\d+)?/)){
+      i+=m[0].length;
+      const u=src.slice(i).match(/^\s*(years?|yrs?|months?|weeks?|wks?|days?|hours?|hrs?|minutes?|mins?|seconds?|secs?)(?![\p{L}\p{N}_])/iu);
+      if(u){i+=u[0].length;T.push({t:'dur',v:parseDur(m[0]+' '+u[1]),s:st,e:i})}
+      else T.push({t:'num',v:Number(m[0]),s:st,e:i});
+      continue;
+    }
+    if(m=rest.match(/^#[\p{L}\p{N}_\/-]+/u)){i+=m[0].length;T.push({t:'tag',v:m[0].slice(1),s:st,e:i});continue}
+    if(m=rest.match(/^[\p{L}_][\p{L}\p{N}_]*(?:-[\p{L}][\p{L}\p{N}_]*)*/u)){i+=m[0].length;T.push({t:'id',v:m[0],s:st,e:i});continue}
+    if(m=rest.match(/^(=>|<=|>=|!=|==|&&|\|\|)/)){i+=2;T.push({t:'op',v:m[0],s:st,e:i});continue}
+    i++;T.push({t:'op',v:c,s:st,e:i});
+  }
+  return T;
+}
+const CLAUSES=new Set(['FROM','WHERE','SORT','GROUP','LIMIT','FLATTEN']);
+function makeParser(T,src){
+  const P={i:0};
+  const peek=()=>T[P.i],next=()=>T[P.i++];
+  const isOp=v=>{const t=peek();return !!t&&t.t==='op'&&t.v===v};
+  const kw=t=>t&&t.t==='id'?t.v.toUpperCase():null;
+  const isKw=(...ws)=>{const k=kw(peek());return k!==null&&ws.includes(k.toLowerCase())};
+  const expect=v=>{if(!isOp(v))throw new Error('Thiếu "'+v+'" trong biểu thức');next()};
+  function lambdaAhead(){
+    let j=P.i;const t=T[j];
+    if(t&&t.t==='id'&&T[j+1]&&T[j+1].t==='op'&&T[j+1].v==='=>')return true;
+    if(!(t&&t.t==='op'&&t.v==='('))return false;
+    j++;
+    while(T[j]&&T[j].t==='id'){j++;if(T[j]&&T[j].t==='op'&&T[j].v===',')j++;else break}
+    return !!(T[j]&&T[j].t==='op'&&T[j].v===')'&&T[j+1]&&T[j+1].t==='op'&&T[j+1].v==='=>');
+  }
+  function parseOr(){let l=parseAnd();while(isOp('||')||isOp('|')||isKw('or')){next();l={k:'bin',op:'||',l,r:parseAnd()}}return l}
+  function parseAnd(){let l=parseCmp();while(isOp('&&')||isOp('&')||isKw('and')){next();l={k:'bin',op:'&&',l,r:parseCmp()}}return l}
+  function parseCmp(){
+    let l=parseAdd();
+    for(;;){const t=peek();
+      if(t&&t.t==='op'&&['=','==','!=','<','>','<=','>='].includes(t.v)){next();l={k:'bin',op:t.v==='=='?'=':t.v,l,r:parseAdd()}}
+      else break;}
+    return l;
+  }
+  function parseAdd(){let l=parseMul();while(isOp('+')||isOp('-')){const o=next().v;l={k:'bin',op:o,l,r:parseMul()}}return l}
+  function parseMul(){let l=parseUn();while(isOp('*')||isOp('/')||isOp('%')){const o=next().v;l={k:'bin',op:o,l,r:parseUn()}}return l}
+  function parseUn(){
+    if(isOp('!')||isKw('not')){next();return{k:'un',op:'!',a:parseUn()}}
+    if(isOp('-')){next();return{k:'un',op:'-',a:parseUn()}}
+    return parsePost();
+  }
+  function parsePost(){
+    let e=parsePrim();
+    for(;;){
+      if(isOp('.')){next();const t=next();if(!t||(t.t!=='id'&&t.t!=='num'))throw new Error('Sau dấu . cần tên trường');e={k:'mem',o:e,p:t.t==='num'?t.v:t.v}}
+      else if(isOp('[')){next();const i=parseOr();expect(']');e={k:'idx',o:e,i}}
+      else break;
+    }
+    return e;
+  }
+  function parsePrim(){
+    const t=next();
+    if(!t)throw new Error('Biểu thức bị cụt');
+    if(t.t==='num')return{k:'val',v:t.v};
+    if(t.t==='str')return{k:'val',v:t.v};
+    if(t.t==='dur')return{k:'val',v:t.v};
+    if(t.t==='link')return{k:'link',v:t.v};
+    if(t.t==='tag')return{k:'val',v:'#'+t.v};
+    if(t.t==='op'&&t.v==='('){
+      P.i--;
+      if(lambdaAhead()){
+        next();const ps=[];
+        while(!isOp(')')){ps.push(next().v);if(isOp(','))next()}
+        next();expect('=>');return{k:'lam',ps,b:parseOr()};
+      }
+      next();const e=parseOr();expect(')');return e;
+    }
+    if(t.t==='op'&&t.v==='['){
+      const items=[];
+      while(!isOp(']')){items.push(parseOr());if(isOp(','))next();else break}
+      expect(']');return{k:'list',items};
+    }
+    if(t.t==='op'&&t.v==='{'){
+      const ent=[];
+      while(!isOp('}')){const kt=next();expect(':');ent.push([kt.v,parseOr()]);if(isOp(','))next();else break}
+      expect('}');return{k:'obj',ent};
+    }
+    if(t.t==='id'){
+      const lo=t.v.toLowerCase();
+      if(isOp('=>')){next();return{k:'lam',ps:[t.v],b:parseOr()}}
+      if(isOp('(')){
+        next();const args=[];
+        while(!isOp(')')){args.push(parseOr());if(isOp(','))next();else break}
+        expect(')');return{k:'call',f:lo,args};
+      }
+      if(lo==='true')return{k:'val',v:true};
+      if(lo==='false')return{k:'val',v:false};
+      if(lo==='null')return{k:'val',v:null};
+      return{k:'id',v:t.v};
+    }
+    throw new Error('Không hiểu "'+(t.v??'')+'"');
+  }
+  // FROM sources
+  function srcOr(){let l=srcAnd();while(isKw('or')||isOp('|')||isOp('||')){next();l={k:'or',l,r:srcAnd()}}return l}
+  function srcAnd(){let l=srcUn();while(isKw('and')||isOp('&')||isOp('&&')){next();l={k:'and',l,r:srcUn()}}return l}
+  function srcUn(){if(isOp('-')||isOp('!')){next();return{k:'not',a:srcUn()}}return srcPrim()}
+  function srcPrim(){
+    const t=next();
+    if(!t)throw new Error('FROM bị cụt');
+    if(t.t==='tag')return{k:'tag',v:t.v};
+    if(t.t==='str')return{k:'folder',v:t.v};
+    if(t.t==='link')return{k:'link',v:t.v};
+    if(t.t==='op'&&t.v==='('){const e=srcOr();expect(')');return e}
+    if(t.t==='id'&&t.v.toLowerCase()==='outgoing'){expect('(');const l=next();expect(')');return{k:'out',v:l.v}}
+    throw new Error('FROM: không hiểu "'+t.v+'"');
+  }
+  return {P,peek,next,isOp,kw,isKw,parseOr,srcOr};
+}
+function srcPredFn(s,from){
+  switch(s.k){
+    case 'tag':{const tg=('#'+s.v.replace(/^#/,'')).toLowerCase();return p=>{const r=pageRec(p);return !!r&&r.tags.some(t=>{t=t.toLowerCase();return t===tg||t.startsWith(tg+'/')})}}
+    case 'folder':{const f=nfc(s.v).toLowerCase().replace(/\/$/,'');if(!f)return()=>true;return p=>{const q=nfc(p).toLowerCase();return q.startsWith(f+'/')||q===f||q===f+'.md'}}
+    case 'link':{const t=resolve(s.v||'',from);return p=>!!t&&!!S.bl.get(t)&&S.bl.get(t).has(p)}
+    case 'out':{const t=resolve(s.v||'',from);const o=new Set(t?(S.out.get(t)||[]):[]);return p=>o.has(p)}
+    case 'and':{const a=srcPredFn(s.l,from),b=srcPredFn(s.r,from);return p=>a(p)&&b(p)}
+    case 'or':{const a=srcPredFn(s.l,from),b=srcPredFn(s.r,from);return p=>a(p)||b(p)}
+    case 'not':{const a=srcPredFn(s.a,from);return p=>!a(p)}
+  }
+  return()=>true;
+}
+function srcFromString(src,from){
+  const ps=makeParser(tokenize(src),src);
+  const ast=ps.srcOr();
+  return srcPredFn(ast,from);
+}
+
+/* ----- giá trị & toán tử ----- */
+const truthy=v=>!(v==null||v===false||v===0||v===''||(Array.isArray(v)&&!v.length));
+function eq(a,b){
+  if(a==null||b==null)return a==null&&b==null;
+  if(isDT(a)&&isDT(b))return a.toMillis()===b.toMillis();
+  if(isDur(a)&&isDur(b))return a.toMillis()===b.toMillis();
+  if(isLink(a)||isLink(b)){
+    const pa=isLink(a)?a.path:String(a).match(/^\[\[([^\]|#]+)/)?.[1],pb=isLink(b)?b.path:String(b).match(/^\[\[([^\]|#]+)/)?.[1];
+    if(pa==null||pb==null)return false;
+    const ra=resolve(pa,S.cur)||pa,rb=resolve(pb,S.cur)||pb;
+    return ra===rb;
+  }
+  if(Array.isArray(a)&&Array.isArray(b))return a.length===b.length&&a.every((x,i)=>eq(x,b[i]));
+  return a===b;
+}
+function cmpV(a,b){
+  if(a==null&&b==null)return 0;
+  if(a==null)return -1;
+  if(b==null)return 1;
+  if(isDT(a)&&isDT(b))return a.toMillis()-b.toMillis();
+  if(isDur(a)&&isDur(b))return a.toMillis()-b.toMillis();
+  if(isLink(a))a=a.display;
+  if(isLink(b))b=b.display;
+  if(typeof a==='number'&&typeof b==='number')return a-b;
+  return String(a).localeCompare(String(b),undefined,{numeric:true,sensitivity:'base'});
+}
+const toStr=v=>v==null?'':isLink(v)?v.display:isDT(v)?v.toFormat('yyyy-MM-dd'):isDur(v)?humanDur(v):Array.isArray(v)?v.map(toStr).join(', '):String(v);
+function arith(op,a,b){
+  const D=luxon.DateTime;
+  if(op==='+'){
+    if(isDT(a)&&isDur(b))return a.plus(b);
+    if(isDur(a)&&isDT(b))return b.plus(a);
+    if(isDur(a)&&isDur(b))return a.plus(b);
+    if(typeof a==='number'&&typeof b==='number')return a+b;
+    if(Array.isArray(a))return a.concat(b);
+    if(a==null)return b;
+    if(b==null)return a;
+    return toStr(a)+toStr(b);
+  }
+  if(op==='-'){
+    if(isDT(a)&&isDT(b))return a.diff(b);
+    if(isDT(a)&&isDur(b))return a.minus(b);
+    if(isDur(a)&&isDur(b))return a.minus(b);
+    if(typeof a==='number'&&typeof b==='number')return a-b;
+    return null;
+  }
+  if(op==='*'){
+    if(isDur(a)&&typeof b==='number')return a.mapUnits(x=>x*b);
+    if(typeof a==='number'&&isDur(b))return b.mapUnits(x=>x*a);
+    if(typeof a==='number'&&typeof b==='number')return a*b;
+    if(typeof a==='string'&&typeof b==='number')return a.repeat(Math.max(0,b));
+    return null;
+  }
+  if(op==='/'){
+    if(isDur(a)&&typeof b==='number')return a.mapUnits(x=>x/b);
+    if(typeof a==='number'&&typeof b==='number')return b===0?null:a/b;
+    return null;
+  }
+  if(op==='%')return typeof a==='number'&&typeof b==='number'&&b!==0?a%b:null;
+  return null;
+}
+function toDate(x){
+  const D=luxon.DateTime;
+  if(x==null)return null;
+  if(isDT(x))return x;
+  if(isLink(x)){const r=resolve(x.path,S.cur);const pg=r?dvPage(r):null;return pg&&pg.file.day?pg.file.day:null}
+  const s=String(x).trim().toLowerCase(),t=D.now().startOf('day');
+  const sp={today:t,now:D.now(),tomorrow:t.plus({days:1}),yesterday:t.minus({days:1}),sow:t.startOf('week'),eow:t.endOf('week'),som:t.startOf('month'),eom:t.endOf('month'),soy:t.startOf('year'),eoy:t.endOf('year')};
+  if(s in sp)return sp[s];
+  const d=D.fromISO(String(x).trim());
+  return d.isValid?d:null;
+}
+const DATE_CONST=['today','now','tomorrow','yesterday','sow','eow','som','eom','soy','eoy'];
+const nums=a=>(a.length===1&&Array.isArray(a[0])?a[0]:a).filter(x=>typeof x==='number');
+const FN={
+  contains:(a,b)=>{if(a==null)return false;if(typeof a==='string')return a.includes(toStr(b));if(Array.isArray(a))return a.some(x=>eq(x,b)||(typeof x==='string'&&typeof b==='string'&&false));if(typeof a==='object')return String(toStr(b)) in a;return false},
+  icontains:(a,b)=>{if(a==null)return false;if(typeof a==='string')return a.toLowerCase().includes(toStr(b).toLowerCase());if(Array.isArray(a))return a.some(x=>toStr(x).toLowerCase()===toStr(b).toLowerCase());return false},
+  econtains:(a,b)=>FN.contains(a,b),
+  length:a=>a==null?0:typeof a==='string'||Array.isArray(a)?a.length:typeof a==='object'?Object.keys(a).length:0,
+  default:(a,b)=>a==null?b:a,
+  choice:(c,a,b)=>truthy(c)?a:b,
+  date:toDate,
+  dur:x=>isDur(x)?x:parseDur(toStr(x)),
+  number:x=>{const m=String(x??'').match(/-?\d+(\.\d+)?/);return m?Number(m[0]):null},
+  string:x=>toStr(x),
+  round:(n,d)=>typeof n==='number'?Math.round(n*10**(d||0))/10**(d||0):null,
+  floor:n=>typeof n==='number'?Math.floor(n):null,
+  ceil:n=>typeof n==='number'?Math.ceil(n):null,
+  min:(...a)=>{const v=nums(a);return v.length?Math.min(...v):null},
+  max:(...a)=>{const v=nums(a);return v.length?Math.max(...v):null},
+  sum:(...a)=>nums(a).reduce((x,y)=>x+y,0),
+  product:(...a)=>nums(a).reduce((x,y)=>x*y,1),
+  average:(...a)=>{const v=nums(a);return v.length?v.reduce((x,y)=>x+y,0)/v.length:null},
+  lower:s=>toStr(s).toLowerCase(),
+  upper:s=>toStr(s).toUpperCase(),
+  replace:(s,p,r)=>toStr(s).split(toStr(p)).join(toStr(r)),
+  regexreplace:(s,p,r)=>{try{return toStr(s).replace(new RegExp(toStr(p),'g'),toStr(r))}catch(e){return null}},
+  regexmatch:(p,s)=>{try{return new RegExp('^(?:'+toStr(p)+')$').test(toStr(s))}catch(e){return false}},
+  startswith:(s,p)=>toStr(s).startsWith(toStr(p)),
+  endswith:(s,p)=>toStr(s).endsWith(toStr(p)),
+  substring:(s,a,b)=>toStr(s).substring(a,b),
+  split:(s,d)=>toStr(s).split(toStr(d)),
+  join:(a,sep)=>(Array.isArray(a)?a:[a]).map(toStr).join(sep==null?', ':toStr(sep)),
+  list:(...a)=>a,
+  array:(...a)=>a,
+  link:(p,d)=>{const r=resolve(toStr(p),S.cur);return mkLink(r||toStr(p),d?toStr(d):undefined)},
+  elink:(u,d)=>({__link:true,path:toStr(u),display:d?toStr(d):toStr(u),url:true}),
+  filter:(a,f)=>(Array.isArray(a)?a:[]).filter(x=>truthy(f(x))),
+  map:(a,f)=>(Array.isArray(a)?a:[]).map(x=>f(x)),
+  any:(a,f)=>(Array.isArray(a)?a:[]).some(x=>truthy(f?f(x):x)),
+  all:(a,f)=>(Array.isArray(a)?a:[]).every(x=>truthy(f?f(x):x)),
+  none:(a,f)=>!(Array.isArray(a)?a:[]).some(x=>truthy(f?f(x):x)),
+  flat:(a,d)=>Array.isArray(a)?a.flat(d==null?1:d):a,
+  nonnull:a=>(Array.isArray(a)?a:[]).filter(x=>x!=null),
+  reverse:a=>Array.isArray(a)?[...a].reverse():a,
+  sort:a=>Array.isArray(a)?[...a].sort(cmpV):a,
+  unique:a=>Array.isArray(a)?a.filter((x,i)=>a.findIndex(y=>eq(x,y))===i):a,
+  striptime:d=>{const x=toDate(d);return x?x.startOf('day'):null},
+  dateformat:(d,f)=>{const x=toDate(d);return x?x.toFormat(toStr(f)):null},
+  typeof:v=>v==null?'null':Array.isArray(v)?'array':isLink(v)?'link':isDT(v)?'date':isDur(v)?'duration':typeof v,
+  truncate:(s,n,suf)=>{s=toStr(s);return s.length>n?s.slice(0,n)+(suf==null?'...':toStr(suf)):s},
+};
+function getId(name,c){
+  if(c.vars&&name in c.vars)return c.vars[name];
+  if(name==='this')return c.thisPage;
+  const r=c.row;
+  if(r!=null&&typeof r==='object'){
+    if(name in r)return r[name];
+    const l=name.toLowerCase();
+    if(l in r)return r[l];
+  }
+  if(DATE_CONST.includes(name.toLowerCase()))return toDate(name.toLowerCase());
+  return null;
+}
+function getMember(o,p,c){
+  if(o==null)return null;
+  if(isLink(o)){
+    if(p==='path'||p==='display')return o[p];
+    const r=resolve(o.path,c.from);const pg=r?dvPage(r):null;
+    return pg?getMember(pg,p,c):null;
+  }
+  if(isDT(o)){const map={year:'year',month:'month',day:'day',hour:'hour',minute:'minute',second:'second',millisecond:'millisecond',weekday:'weekday',week:'weekNumber',weekyear:'weekYear'};return map[p]?o[map[p]]:null}
+  if(isDur(o)){const u=String(p);return ['years','months','weeks','days','hours','minutes','seconds','milliseconds'].includes(u)?o.as(u):null}
+  if(Array.isArray(o)){
+    if(typeof p==='number')return o[p]??null;
+    if(p==='length')return o.length;
+    return o.map(x=>getMember(x,p,c));
+  }
+  if(typeof o==='string'){return p==='length'?o.length:null}
+  if(typeof o==='object'){
+    if(p in o)return o[p];
+    const lp=String(p).toLowerCase();
+    if(lp in o)return o[lp];
+    return null;
+  }
+  return null;
+}
+function evalE(e,c){
+  switch(e.k){
+    case 'val':return e.v;
+    case 'link':{const r=resolve(e.v.split('|')[0],c.from);return mkLink(r||e.v.split('|')[0],e.v.includes('|')?e.v.split('|')[1]:undefined)}
+    case 'list':return e.items.map(x=>evalE(x,c));
+    case 'obj':return Object.fromEntries(e.ent.map(([k,v])=>[k,evalE(v,c)]));
+    case 'id':return getId(e.v,c);
+    case 'mem':return getMember(evalE(e.o,c),e.p,c);
+    case 'idx':return getMember(evalE(e.o,c),evalE(e.i,c),c);
+    case 'lam':return (...a)=>{const vars={...(c.vars||{})};e.ps.forEach((p,i)=>{vars[p]=a[i]});return evalE(e.b,{...c,vars})};
+    case 'call':{
+      const f=FN[e.f];
+      if(!f)throw new Error('Hàm chưa hỗ trợ: '+e.f+'()');
+      return f(...e.args.map(a=>evalE(a,c)));
+    }
+    case 'un':{const v=evalE(e.a,c);return e.op==='!'?!truthy(v):(typeof v==='number'?-v:isDur(v)?v.mapUnits(x=>-x):null)}
+    case 'bin':{
+      if(e.op==='&&'){const a=evalE(e.l,c);return truthy(a)?evalE(e.r,c):a}
+      if(e.op==='||'){const a=evalE(e.l,c);return truthy(a)?a:evalE(e.r,c)}
+      const a=evalE(e.l,c),b=evalE(e.r,c);
+      switch(e.op){
+        case '=':return eq(a,b);
+        case '!=':return !eq(a,b);
+        case '<':return cmpV(a,b)<0;
+        case '>':return cmpV(a,b)>0;
+        case '<=':return cmpV(a,b)<=0;
+        case '>=':return cmpV(a,b)>=0;
+        default:return arith(e.op,a,b);
+      }
+    }
+  }
+  return null;
+}
+function fmtVal(v,from){
+  if(v==null)return '<span class="mut">-</span>';
+  if(typeof v==='string')return inline(v,from);
+  if(typeof v==='number')return String(Math.round(v*1e6)/1e6);
+  if(typeof v==='boolean')return v?'true':'false';
+  if(isLink(v)){
+    if(v.url)return `<a href="${esc(v.path)}" target="_blank" rel="noopener">${esc(v.display)}</a>`;
+    const r=resolve(v.path,from);
+    return r?`<a class="wl" data-p="${esc(r)}">${esc(v.display)}</a>`:`<span class="mut">${esc(v.display)}</span>`;
+  }
+  if(isDT(v))return esc(v.hour||v.minute?v.toFormat('yyyy-MM-dd HH:mm'):v.toFormat('yyyy-MM-dd'));
+  if(isDur(v))return esc(humanDur(v));
+  if(Array.isArray(v))return v.map(x=>fmtVal(x,from)).join(', ');
+  if(typeof v==='function')return '';
+  if(typeof v==='object'){
+    if(v.file&&v.file.path)return fmtVal(mkLink(v.file.path),from);
+    return esc(JSON.stringify(v));
+  }
+  return esc(String(v));
+}
+
+/* ----- truy vấn ----- */
+function parseDql(src){
+  const T=tokenize(src),ps=makeParser(T,src),{P,peek,next,kw,isOp,parseOr}=ps;
+  const q={type:null,fields:[],withoutId:false,from:null,clauses:[]};
+  const t0=next();
+  if(!t0||t0.t!=='id')throw new Error('Truy vấn phải bắt đầu bằng LIST, TABLE hoặc TASK');
+  q.type=t0.v.toUpperCase();
+  if(!['LIST','TABLE','TASK','CALENDAR'].includes(q.type))throw new Error('Không hiểu lệnh '+t0.v);
+  if(q.type==='CALENDAR')throw new Error('CALENDAR chưa được hỗ trợ trên app này');
+  if(kw(peek())==='WITHOUT'&&kw(T[P.i+1])==='ID'){next();next();q.withoutId=true}
+  if(q.type==='TABLE'||q.type==='LIST'){
+    while(peek()&&!CLAUSES.has(kw(peek()))){
+      const s=peek(),e=parseOr(),last=T[P.i-1];
+      let alias=null;
+      if(kw(peek())==='AS'){next();const a=next();alias=a.v}
+      q.fields.push({e,text:src.slice(s.s,last.e),alias});
+      if(isOp(','))next();else break;
+      if(q.type==='LIST')break;
+    }
+  }
+  while(peek()){
+    const k=kw(peek());
+    if(k==='FROM'){next();q.from=ps.srcOr()}
+    else if(k==='WHERE'){next();q.clauses.push({k:'where',e:parseOr()})}
+    else if(k==='SORT'){
+      next();const items=[];
+      for(;;){
+        const e=parseOr();let dir=1;const d=kw(peek());
+        if(d==='DESC'||d==='DESCENDING'){dir=-1;next()}else if(d==='ASC'||d==='ASCENDING')next();
+        items.push({e,dir});
+        if(isOp(','))next();else break;
+      }
+      q.clauses.push({k:'sort',items});
+    }else if(k==='GROUP'){
+      next();if(kw(peek())==='BY')next();
+      const s=peek(),e=parseOr(),last=T[P.i-1];let alias=null;
+      if(kw(peek())==='AS'){next();alias=next().v}
+      q.clauses.push({k:'group',e,alias:alias||src.slice(s.s,last.e).split('.').pop()});
+    }else if(k==='LIMIT'){next();q.clauses.push({k:'limit',e:parseOr()})}
+    else if(k==='FLATTEN'){
+      next();const s=peek(),e=parseOr(),last=T[P.i-1];let alias=null;
+      if(kw(peek())==='AS'){next();alias=next().v}
+      q.clauses.push({k:'flatten',e,alias:alias||src.slice(s.s,last.e).split('.').pop()});
+    }else throw new Error('Không hiểu "'+peek().v+'" trong truy vấn');
+  }
+  return q;
+}
+function execDql(q,from){
+  const thisPage=dvPage(from);
+  const pred=q.from?srcPredFn(q.from,from):()=>true;
+  const paths=S.md.filter(pred);
+  const base={thisPage,from,vars:{}};
+  let rows=[];
+  if(q.type==='TASK'){
+    for(const p of paths){
+      const pg=dvPage(p);if(!pg)continue;
+      for(const t of pg.file.tasks)rows.push(Object.assign({},pg,t,{file:pg.file,link:mkLink(p),visual:t.text,fullyCompleted:t.completed}));
+    }
+  }else rows=paths.map(dvPage).filter(Boolean);
+  let grouped=false;
+  for(const cl of q.clauses){
+    if(cl.k==='where')rows=rows.filter(r=>truthy(evalE(cl.e,{...base,row:r})));
+    else if(cl.k==='sort'){
+      const keys=new Map(rows.map(r=>[r,cl.items.map(it=>evalE(it.e,{...base,row:r}))]));
+      rows=rows.map((r,i)=>({r,i})).sort((a,b)=>{
+        for(let j=0;j<cl.items.length;j++){const x=cmpV(keys.get(a.r)[j],keys.get(b.r)[j]);if(x)return x*cl.items[j].dir}
+        return a.i-b.i;
+      }).map(x=>x.r);
+    }else if(cl.k==='group'){
+      const m=new Map();
+      for(const r of rows){
+        const k=evalE(cl.e,{...base,row:r});const ks=isLink(k)?k.path:isDT(k)?k.toISO():JSON.stringify(k);
+        if(!m.has(ks))m.set(ks,{key:k,rows:[]});
+        m.get(ks).rows.push(r);
+      }
+      rows=[...m.values()].sort((a,b)=>cmpV(a.key,b.key)).map(g=>({key:g.key,rows:g.rows,[cl.alias]:g.key,__group:true}));
+      grouped=true;
+    }else if(cl.k==='limit'){const n=evalE(cl.e,{...base,row:null});if(typeof n==='number')rows=rows.slice(0,n)}
+    else if(cl.k==='flatten'){
+      const out=[];
+      for(const r of rows){
+        const v=evalE(cl.e,{...base,row:r});
+        if(Array.isArray(v))for(const x of v)out.push({...r,[cl.alias]:x});
+        else out.push({...r,[cl.alias]:v});
+      }
+      rows=out;
+    }
+  }
+  return {rows,grouped,base};
+}
+function renderDql(el,q,res,from){
+  const {rows,grouped,base}=res;
+  const ev=(e,r)=>evalE(e,{...base,row:r});
+  if(q.type==='TASK'){
+    const byF=new Map();
+    for(const r of rows){const k=r.path||(r.file&&r.file.path);if(!byF.has(k))byF.set(k,[]);byF.get(k).push(r)}
+    let h='';
+    for(const[p,ts]of byF){
+      h+=`<h5 style="margin:.8em 0 .2em"><a class="wl" data-p="${esc(p)}">${esc(stem(p))}</a></h5><ul style="padding-left:0;margin:.2em 0">`;
+      for(const t of ts)h+=`<li class="task${t.completed?' done':''}"><input type="checkbox" data-path="${esc(p)}" data-line="${t.line}"${t.completed?' checked':''}>${inline(String(t.text),p)}</li>`;
+      h+='</ul>';
+    }
+    el.innerHTML=h+`<div class="mut">${rows.length} task</div>`;
+    return;
+  }
+  const first=r=>r.__group?r.key:(r.file?mkLink(r.file.path):null);
+  if(q.type==='LIST'){
+    let h='<ul>';
+    for(const r of rows){
+      const lead=q.withoutId?null:first(r);
+      const val=q.fields.length?ev(q.fields[0].e,r):undefined;
+      h+='<li>'+(lead!=null?fmtVal(lead,from):'')+(val!==undefined?(lead!=null?': ':'')+fmtVal(val,from):'')+'</li>';
+    }
+    el.innerHTML=h+`</ul><div class="mut">${rows.length} kết quả</div>`;
+    return;
+  }
+  let h='<div class="tw"><table><thead><tr>';
+  if(!q.withoutId)h+=`<th>${grouped?'Group':'File'}</th>`;
+  for(const f of q.fields)h+=`<th>${esc(f.alias||f.text)}</th>`;
+  h+='</tr></thead><tbody>';
+  for(const r of rows){
+    h+='<tr>';
+    if(!q.withoutId)h+=`<td>${fmtVal(first(r),from)}</td>`;
+    for(const f of q.fields)h+=`<td>${fmtVal(ev(f.e,r),from)}</td>`;
+    h+='</tr>';
+  }
+  el.innerHTML=h+`</tbody></table></div><div class="mut">${rows.length} kết quả</div>`;
+}
+async function runDql(el,code,from){
+  try{
+    await ensureIndex();
+    if(!el.isConnected)return;
+    buildBL();
+    const q=parseDql(code);
+    renderDql(el,q,execDql(q,from),from);
+  }catch(e){
+    el.replaceChildren();
+    el.createEl('pre',{text:'Lỗi dataview: '+(e&&e.message||e)+'\n\n'+code});
+  }
+}
+async function runInline(sp,from){
+  const raw=sp.dataset.e.trim();
+  try{
+    const simple=/^=\s+this\.[\w.\-]+$/.test(raw);
+    if(!simple)await ensureIndex();
+    if(!sp.isConnected)return;
+    const thisPage=dvPage(from);
+    let v;
+    if(raw.startsWith('$=')){
+      const dv=makeDv(sp,from);
+      v=Function('dv','app','luxon','"use strict";return ('+raw.slice(2)+')')(dv,appShim,luxon);
+      if(v&&typeof v.then==='function')v=await v;
+      if(v===undefined)return;
+    }else{
+      const ps=makeParser(tokenize(raw.slice(1)),raw);
+      const e=ps.parseOr();
+      v=evalE(e,{row:thisPage,thisPage,from,vars:{}});
+    }
+    sp.innerHTML=fmtVal(v,from);
+  }catch(e){
+    sp.textContent='⚠ '+(e&&e.message||e);sp.title=raw;
+  }
+}
+
+/* ---------- TaskNotes ---------- */
+const TN={cfg:null,loaded:false};
+async function loadTnCfg(){
+  if(TN.loaded)return;
+  TN.loaded=true;
+  const p='.obsidian/plugins/tasknotes/data.json';
+  if(!S.files.has(p))return;
+  try{TN.cfg=JSON.parse(await getText(p))}catch(e){}
+}
+const tnKey=(k,def)=>{const m=TN.cfg&&TN.cfg.fieldMapping;return (m&&typeof m[k]==='string'&&m[k])||def};
+function tnStatuses(){
+  const cs=TN.cfg&&TN.cfg.customStatuses;
+  let list=Array.isArray(cs)&&cs.length?cs.filter(s=>s&&s.value!=null).map(s=>({value:String(s.value),label:s.label||String(s.value),done:!!s.isCompleted}))
+    :[{value:'open',label:'open',done:false},{value:'in-progress',label:'in-progress',done:false},{value:'done',label:'done',done:true}];
+  const sk=tnKey('status','status');
+  for(const q of S.md){
+    const r=S.pc.get(q),v=r&&r.fm&&r.fm.data[sk];
+    if(typeof v==='string'&&v&&!list.some(s=>s.value===v))list.push({value:v,label:v,done:/^(done|complete|completed|cancel|cancelled|canceled)$/i.test(v)});
+  }
+  return list;
+}
+function tnPriorities(){
+  const cp=TN.cfg&&TN.cfg.customPriorities;
+  const list=Array.isArray(cp)&&cp.length?cp.filter(s=>s&&s.value!=null).map(s=>({value:String(s.value),label:s.label||String(s.value)})):['none','low','normal','high'].map(v=>({value:v,label:v}));
+  const pk=tnKey('priority','priority');
+  for(const q of S.md){
+    const r=S.pc.get(q),v=r&&r.fm&&r.fm.data[pk];
+    if(typeof v==='string'&&v&&!list.some(s=>s.value===v))list.push({value:v,label:v});
+  }
+  return list;
+}
+const tnTag=()=>String((TN.cfg&&TN.cfg.taskTag)||'task').replace(/^#/,'').toLowerCase();
+const isTaskRec=rec=>!!rec&&rec.tags.some(t=>t.toLowerCase()==='#'+tnTag());
+function linkName(path){
+  const c=S.byName.get(nfc(stem(path)).toLowerCase())||[];
+  return c.length<=1?stem(path):path.replace(/\.md$/,'');
+}
+function asList(v){return v==null?[]:Array.isArray(v)?v:[v]}
+function panelHtml(p,t){
+  const fm=parseFm(t),rec=pageRec(p),task=isTaskRec(rec);
+  if(!fm)return '';
+  const K={status:tnKey('status','status'),priority:tnKey('priority','priority'),due:tnKey('due','due'),scheduled:tnKey('scheduled','scheduled'),contexts:tnKey('contexts','contexts'),projects:tnKey('projects','projects'),timeEstimate:tnKey('timeEstimate','timeEstimate')};
+  const dateKeys=new Set([K.due,K.scheduled,'start','due','scheduled']);
+  const ro=new Set(['title','recurrence','reminders','timeEntries','dateCreated','dateModified','completedDate','blockedBy','recurrence_parent','occurrence_date']);
+  let keys=[...fm.keys];
+  if(task){
+    const lead=[K.status,K.priority,K.due,K.scheduled];
+    if(fm.keys.includes('start'))lead.push('start');
+    lead.push(K.contexts,'tags',K.timeEstimate,K.projects);
+    keys=[...new Set([...lead,...fm.keys.filter(k=>!lead.includes(k))])];
+  }
+  const rows=keys.map(k=>{
+    const v=fm.data[k];let ctl;
+    if(k===K.status){
+      const o=tnStatuses();if(v!=null&&!o.some(s=>s.value===String(v)))o.push({value:String(v),label:String(v)});
+      ctl=`<select data-fm="${esc(k)}"><option value=""${v==null?' selected':''}>—</option>${o.map(s=>`<option value="${esc(s.value)}"${String(v)===s.value?' selected':''}>${esc(s.label)}</option>`).join('')}</select>`;
+    }else if(k===K.priority){
+      const o=tnPriorities();if(v!=null&&!o.some(s=>s.value===String(v)))o.push({value:String(v),label:String(v)});
+      ctl=`<select data-fm="${esc(k)}"><option value=""${v==null?' selected':''}>—</option>${o.map(s=>`<option value="${esc(s.value)}"${String(v)===s.value?' selected':''}>${esc(s.label)}</option>`).join('')}</select>`;
+    }else if(dateKeys.has(k)){
+      const s=v==null?'':String(v);
+      ctl=`<input type="date" data-fm="${esc(k)}" data-suf="${esc(s.slice(10))}" value="${esc(s.slice(0,10))}">`;
+    }else if(k===K.projects){
+      const arr=asList(v);
+      ctl=arr.map((x,i)=>`<span class="chip">${inline(String(x),p)}<b class="x" data-act="proj-del" data-i="${i}">✕</b></span>`).join('')+`<button data-act="proj-add">＋ Dự án / task cha</button>`;
+    }else if(k==='contexts'||k===K.contexts||k==='tags'){
+      ctl=`<input type="text" data-fml="${esc(k)}" value="${esc(asList(v).join(', '))}" placeholder="a, b">`;
+    }else if(k===K.timeEstimate){
+      ctl=`<input type="number" min="0" data-fm="${esc(k)}" data-num="1" value="${v==null?'':esc(String(v))}" style="width:90px"> <span class="mut">phút</span>`;
+    }else if(k==='blockedBy'){
+      const names=[...JSON.stringify(v==null?'':v).matchAll(/\[\[([^\]|#]+)/g)].map(m=>m[1]);
+      ctl=names.length?names.map(n=>`<span class="chip">${inline('[['+n+']]',p)}</span>`).join(''):'<span class="mut">—</span>';
+    }else if(ro.has(k)){
+      ctl=v==null?'<span class="mut">—</span>':`<span class="mut">${esc(Array.isArray(v)?v.map(String).join(', ').slice(0,120):String(v))}</span>`;
+    }else if(Array.isArray(v)){
+      if(v.some(x=>/: /.test(String(x))))return '';
+      ctl=v.map(x=>`<span class="chip">${inline(String(x),p)}</span>`).join('')||'<span class="mut">—</span>';
+    }else{
+      const isNum=typeof v==='number',isBool=typeof v==='boolean';
+      ctl=isBool?`<span class="mut">${v}</span>`:`<input type="text" data-fm="${esc(k)}"${isNum?' data-num="1"':''} value="${v==null?'':esc(String(v))}">`;
+    }
+    return `<div class="pr"><span class="pk">${esc(k)}</span><span class="pv">${ctl}</span></div>`;
+  }).join('');
+  const acts=task?`<div class="pr"><span class="pk"></span><span class="pv"><button data-act="archive">Archive</button> <button data-act="delete" style="color:#d62839">Xóa</button></span></div>`:'';
+  return `<details class="props"${task||fm.keys.length<9?' open':''}><summary>${task?'Task':'Thuộc tính'}</summary>${rows}${acts}</details>`
+    +(task||(S.kids.get(p)||[]).length?'<div class="subs" data-subs></div>':'');
+}
+function refreshPanel(){
+  const pp=$('#pp');if(!pp||S.edit)return;
+  pp.innerHTML=panelHtml(S.cur,S.src);
+  fillSubs(S.cur);
+}
+async function fillSubs(p){
+  const box=document.querySelector('#view [data-subs]');
+  if(!box)return;
+  box.innerHTML='<div class="mut">Đang tìm subtask…</div>';
+  await ensureIndex();
+  if(!box.isConnected||S.cur!==p)return;
+  buildBL();
+  const sk=tnKey('status','status'),dk=tnKey('due','due'),ck=tnKey('scheduled','scheduled');
+  const doneSet=new Set(tnStatuses().filter(s=>s.done).map(s=>s.value));
+  const isDone=r=>{const v=r.fm&&r.fm.data[sk];return v===true||doneSet.has(String(v))};
+  const kids=(S.kids.get(p)||[]).map(c=>({p:c,rec:pageRec(c)})).filter(x=>x.rec).map(x=>({...x,done:isDone(x.rec)}));
+  kids.sort((a,b)=>(a.done-b.done)||String((a.rec.fm&&a.rec.fm.data[dk])||'9999').localeCompare(String((b.rec.fm&&b.rec.fm.data[dk])||'9999'))||a.p.localeCompare(b.p));
+  const rec=pageRec(p);
+  if(!kids.length&&!isTaskRec(rec)){box.remove();return}
+  const nd=kids.filter(k=>k.done).length;
+  box.innerHTML=`<div class="subs-h"><b>Subtasks</b> <span class="mut">${nd}/${kids.length}</span><button data-act="sub-add">＋ Subtask</button></div>`
+    +kids.map(k=>{
+      const d=k.rec.fm?k.rec.fm.data:{};
+      const meta=[d[dk]&&'Due: '+String(d[dk]).slice(0,10),d[ck]&&'Sched: '+String(d[ck]).slice(0,10)].filter(Boolean).join(' · ');
+      return `<div class="sub${k.done?' done':''}"><button class="chk${k.done?' on':''}" data-act="sub-toggle" data-p="${esc(k.p)}" aria-label="đổi trạng thái">${k.done?'✔':'○'}</button><span class="st"><a class="wl" data-p="${esc(k.p)}">${esc(String((d.title)||stem(k.p)))}</a>${meta?`<span class="mut">${esc(meta)}</span>`:''}</span></div>`;
+    }).join('');
+}
+async function toggleSub(path){
+  const text=await getText(path),fm=parseFm(text),sk=tnKey('status','status');
+  const cur=fm&&fm.data[sk],sts=tnStatuses();
+  const done=cur===true||sts.some(s=>s.done&&s.value===String(cur));
+  const nv=done?(sts.find(s=>!s.done)||{value:'open'}).value:(sts.find(s=>s.done)||{value:'done'}).value;
+  queueSave(path,setFmField(text,sk,nv));
+  await fillSubs(S.cur);
+}
+async function putNew(path,text){
+  const r=await gh(contentsUrl(path),{method:'PUT',body:JSON.stringify({message:'Create '+path+' (mobile)',content:b64(text),branch:cfg.branch})});
+  const j=await r.json();
+  S.files.set(path,j.content.sha);S.text.set(j.content.sha,text);idb.set(j.content.sha,text);
+  setTree([...S.files].map(([path,sha])=>({path,sha})));persistTree();
+}
+async function createSubtask(parent){
+  const title=prompt('Tên subtask:');
+  if(!title||!title.trim())return;
+  const clean=title.replace(/[\\/:*?"<>|#^\[\]]/g,'').trim();
+  const path=dirOf(parent)+clean+'.md';
+  if(S.files.has(path)){toast('Đã có note trùng tên');return}
+  const pr=tnPriorities().map(x=>x.value);
+  const lines=['---',`title: ${yq(title.trim())}`,`status: ${yq((tnStatuses().find(s=>!s.done)||{value:'open'}).value)}`];
+  if(pr.includes('normal'))lines.push('priority: normal');
+  lines.push('tags:',`  - ${tnTag()}`,tnKey('projects','projects')+':',`  - "[[${linkName(parent)}]]"`,'dateCreated: '+luxon.DateTime.now().toFormat("yyyy-MM-dd'T'HH:mm:ss"),'---','');
+  try{await putNew(path,lines.join('\n'));toast('Đã tạo subtask');await fillSubs(S.cur)}
+  catch(e){toast('Lỗi tạo: '+e.message,5000)}
+}
+function pickNote(title,exclude){
+  return new Promise(res=>{
+    const d=document.createElement('div');d.id='pick';
+    d.innerHTML=`<div class="pk-h"><input type="search" placeholder="${esc(title)}"><button>✕</button></div><div class="pk-l"></div>`;
+    document.body.appendChild(d);
+    const inp=d.querySelector('input'),list=d.querySelector('.pk-l');
+    const draw=()=>{const q=nfc(inp.value.trim().toLowerCase());list.innerHTML=S.md.filter(p=>p!==exclude&&nfc(p).toLowerCase().includes(q)).slice(0,60).map(p=>`<a data-p="${esc(p)}">${esc(stem(p))}<small>${esc(dirOf(p))}</small></a>`).join('')||'<p class="mut">Không có kết quả</p>'};
+    inp.oninput=draw;draw();
+    const close=v=>{d.remove();res(v)};
+    d.querySelector('button').onclick=()=>close(null);
+    list.onclick=e=>{const a=e.target.closest('a[data-p]');if(a)close(a.dataset.p)};
+  });
+}
+async function doAct(el){
+  const a=el.dataset.act,pk=tnKey('projects','projects');
+  if(a==='sub-toggle'){await toggleSub(el.dataset.p);return}
+  if(a==='sub-add'){await createSubtask(S.cur);return}
+  const fm=parseFm(S.src);
+  if(a==='proj-del'){
+    const arr=asList(fm&&fm.data[pk]).slice();arr.splice(+el.dataset.i,1);
+    S.src=setFmField(S.src,pk,arr);queueSave(S.cur,S.src);refreshPanel();return;
+  }
+  if(a==='proj-add'){
+    const p=await pickNote('Chọn dự án / task cha',S.cur);if(!p)return;
+    const arr=asList(fm&&fm.data[pk]).slice();arr.push(`[[${linkName(p)}]]`);
+    S.src=setFmField(S.src,pk,arr);queueSave(S.cur,S.src);refreshPanel();return;
+  }
+  if(a==='archive'){
+    const tag=tnKey('archiveTag','archived');
+    const arr=asList(fm&&fm.data.tags).map(String);
+    const i=arr.findIndex(x=>x.replace(/^#/,'')===tag);
+    if(i>=0)arr.splice(i,1);else arr.push(tag);
+    S.src=setFmField(S.src,'tags',arr);queueSave(S.cur,S.src);refreshPanel();
+    toast(i>=0?'Đã bỏ archive':'Đã archive');return;
+  }
+  if(a==='delete'){
+    if(!confirm('Xóa vĩnh viễn "'+stem(S.cur)+'"? (vẫn khôi phục được từ lịch sử git)'))return;
+    const p=S.cur;
+    try{
+      await flushing;pend.delete(p);
+      await gh(contentsUrl(p),{method:'DELETE',body:JSON.stringify({message:'Delete '+p+' (mobile)',sha:S.files.get(p),branch:cfg.branch})});
+      S.files.delete(p);S.pc.delete(p);
+      setTree([...S.files].map(([path,sha])=>({path,sha})));persistTree();
+      S.cur=null;S.src='';location.hash='';$('#view').innerHTML='<p class="mut">Đã xóa.</p>';updTitle();openDrawer();
+    }catch(e){toast('Lỗi xóa: '+e.message,5000)}
+  }
+}
+
+/* ---------- backlinks / subtasks index ---------- */
+function linkTargets(v){
+  const out=[];
+  for(const x of (Array.isArray(v)?v:[v])){if(x==null)continue;for(const m of String(x).matchAll(/\[\[([^\]|#]+)/g))out.push(m[1])}
+  return out;
+}
+function buildBL(){
+  S.bl=new Map();S.kids=new Map();S.out=new Map();
+  const pk=tnKey('projects','projects');
+  for(const p of S.md){
+    const t=S.text.get(S.files.get(p));if(!t)continue;
+    const outs=new Set();
+    for(const m of t.matchAll(/\[\[([^\]|#]+)/g)){
+      const d=resolve(m[1],p);
+      if(d&&d!==p){outs.add(d);if(!S.bl.has(d))S.bl.set(d,new Set());S.bl.get(d).add(p)}
+    }
+    S.out.set(p,[...outs]);
+    const rec=pageRec(p);
+    if(rec&&rec.fm)for(const lp of linkTargets(rec.fm.data[pk])){
+      const d=resolve(lp,p);
+      if(d&&d!==p){if(!S.kids.has(d))S.kids.set(d,[]);if(!S.kids.get(d).includes(p))S.kids.get(d).push(p)}
+    }
   }
 }
 
@@ -1040,7 +1810,7 @@ window.addEventListener('hashchange',route);
   if(!cfg.token||!cfg.repo){openSettings();return}
   const c=store.get('tree:'+cfg.repo);
   if(c){try{setTree(JSON.parse(c));route()}catch(e){}}
-  try{await loadTree();if(!S.cur)route()}
+  try{await loadTree();if(!S.cur)route();loadTnCfg().then(()=>{if(S.cur&&!S.edit&&$('#pp'))refreshPanel()})}
   catch(e){toast('Không tải được: '+e.message,5000);if(!c)openSettings()}
 })();
 </script>
