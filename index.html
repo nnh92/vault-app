@@ -99,6 +99,9 @@ a.wl.miss{opacity:.65;text-decoration:underline dotted}
 #pick .pk-l{flex:1;overflow:auto;padding:6px 12px}
 #pick .pk-l a{display:block;padding:10px 6px;color:var(--fg)}
 #pick small{display:block;color:var(--mut);font-size:13px}
+
+.warn{margin:6px 0;padding:8px 10px;border-radius:8px;background:color-mix(in srgb,#e8890c 18%,transparent);font-size:13px;line-height:1.4}
+.props select:disabled,.subs button:disabled{opacity:.5}
 </style>
 </head>
 <body>
@@ -151,6 +154,8 @@ a.wl.miss{opacity:.65;text-decoration:underline dotted}
   <input class="inp" id="sToken" type="password" placeholder="github_pat_..." autocapitalize="off" autocorrect="off">
   <label>Thư mục gốc vault trong repo (để trống nếu ở root)</label>
   <input class="inp" id="sRoot" placeholder="vd: notes" autocapitalize="off" autocorrect="off">
+  <label>TaskNotes data.json (chỉ cần dán nếu repo không chứa thư mục .obsidian)</label>
+  <textarea class="inp" id="sTn" rows="4" placeholder="Dán nội dung file .obsidian/plugins/tasknotes/data.json" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
   <button class="go" id="sSave">Lưu và tải</button>
   <button class="go sec" id="sOut">Xóa token và cache</button>
   <button class="go sec" id="sCancel">Đóng</button>
@@ -329,7 +334,7 @@ function setFmField(text,key,val){
   const nl=text.includes('\r\n')?'\r\n':'\n';
   const lines=text.split(/\r?\n/);
   const arr=Array.isArray(val);
-  const out=arr?(val.length?[key+':',...val.map(x=>'  - '+yq(x))]:[]):(val===''||val==null?[]:[key+': '+(typeof val==='number'?String(val):yq(val))]);
+  const out=arr?(val.length?[key+':',...val.map(x=>'  - '+yq(x))]:[]):(val===''||val==null?[]:[key+': '+(typeof val==='number'||typeof val==='boolean'?String(val):yq(val))]);
   if(lines[0].trim()!=='---'){
     if(!out.length)return text;
     return ['---',...out,'---',...lines].join(nl);
@@ -579,15 +584,18 @@ $('#view').addEventListener('click',async e=>{
 $('#view').addEventListener('change',e=>{
   const c=e.target;
   if(c.matches&&c.matches('input[data-line]')){toggleTask(c.dataset.path||S.cur,+c.dataset.line,c.checked,c);return}
+  const task=isTaskRec(pageRec(S.cur));
+  const upd=nt=>{S.src=task?touchModified(nt):nt;queueSave(S.cur,S.src)};
   if(c.dataset&&c.dataset.fml){
-    const arr=c.value.split(',').map(x=>x.trim().replace(/^#/,'')).filter(Boolean);
-    S.src=setFmField(S.src,c.dataset.fml,arr);queueSave(S.cur,S.src);return;
+    upd(setFmField(S.src,c.dataset.fml,c.value.split(',').map(x=>x.trim().replace(/^#/,'')).filter(Boolean)));
+    return;
   }
   if(c.dataset&&c.dataset.fm){
     let val=c.value;
+    if(task&&c.dataset.fm===tnKey('status','status')){upd(applyStatus(S.src,val));refreshPanel();return}
     if(c.type==='date'&&val)val+=c.dataset.suf||'';
     if(c.dataset.num&&val!==''&&!isNaN(Number(val)))val=Number(val);
-    S.src=setFmField(S.src,c.dataset.fm,val);queueSave(S.cur,S.src);
+    upd(setFmField(S.src,c.dataset.fm,val));
   }
 });
 
@@ -1446,38 +1454,65 @@ async function runInline(sp,from){
 }
 
 /* ---------- TaskNotes ---------- */
-const TN={cfg:null,loaded:false};
+const TN={cfg:null,loaded:false,src:null};
 async function loadTnCfg(){
   if(TN.loaded)return;
-  TN.loaded=true;
+  TN.loaded=true;TN.cfg=null;TN.src=null;
   const p='.obsidian/plugins/tasknotes/data.json';
-  if(!S.files.has(p))return;
-  try{TN.cfg=JSON.parse(await getText(p))}catch(e){}
+  if(S.files.has(p)){
+    try{TN.cfg=JSON.parse(await getText(p));TN.src='repo';return}catch(e){}
+  }
+  const m=store.get('tncfg');
+  if(m){try{TN.cfg=JSON.parse(m);TN.src='manual'}catch(e){toast('JSON TaskNotes dán trong Cài đặt bị sai',5000)}}
 }
 const tnKey=(k,def)=>{const m=TN.cfg&&TN.cfg.fieldMapping;return (m&&typeof m[k]==='string'&&m[k])||def};
+const byOrder=(a,b)=>(Number(a.order)||0)-(Number(b.order)||0);
 function tnStatuses(){
   const cs=TN.cfg&&TN.cfg.customStatuses;
-  let list=Array.isArray(cs)&&cs.length?cs.filter(s=>s&&s.value!=null).map(s=>({value:String(s.value),label:s.label||String(s.value),done:!!s.isCompleted}))
-    :[{value:'open',label:'open',done:false},{value:'in-progress',label:'in-progress',done:false},{value:'done',label:'done',done:true}];
-  const sk=tnKey('status','status');
-  for(const q of S.md){
-    const r=S.pc.get(q),v=r&&r.fm&&r.fm.data[sk];
-    if(typeof v==='string'&&v&&!list.some(s=>s.value===v))list.push({value:v,label:v,done:/^(done|complete|completed|cancel|cancelled|canceled)$/i.test(v)});
-  }
-  return list;
+  if(!Array.isArray(cs))return [];
+  return cs.filter(s=>s&&s.value!=null).slice().sort(byOrder).map(s=>({value:String(s.value),label:s.label||String(s.value),done:!!s.isCompleted}));
 }
 function tnPriorities(){
   const cp=TN.cfg&&TN.cfg.customPriorities;
-  const list=Array.isArray(cp)&&cp.length?cp.filter(s=>s&&s.value!=null).map(s=>({value:String(s.value),label:s.label||String(s.value)})):['none','low','normal','high'].map(v=>({value:v,label:v}));
-  const pk=tnKey('priority','priority');
-  for(const q of S.md){
-    const r=S.pc.get(q),v=r&&r.fm&&r.fm.data[pk];
-    if(typeof v==='string'&&v&&!list.some(s=>s.value===v))list.push({value:v,label:v});
-  }
-  return list;
+  if(!Array.isArray(cp))return [];
+  return cp.filter(s=>s&&s.value!=null).slice().sort((a,b)=>(Number(a.weight)||0)-(Number(b.weight)||0)).map(s=>({value:String(s.value),label:s.label||String(s.value)}));
 }
-const tnTag=()=>String((TN.cfg&&TN.cfg.taskTag)||'task').replace(/^#/,'').toLowerCase();
-const isTaskRec=rec=>!!rec&&rec.tags.some(t=>t.toLowerCase()==='#'+tnTag());
+const tnReady=()=>tnStatuses().length>0;
+function completedTarget(){const s=tnStatuses().find(x=>x.done);return s?s.value:null}
+function uncompleteTarget(){
+  const l=tnStatuses(),d=TN.cfg&&TN.cfg.defaultTaskStatus;
+  const s=l.find(x=>x.value===d&&!x.done)||l.find(x=>!x.done);
+  return s?s.value:null;
+}
+function isTaskRec(rec){
+  if(!rec||!TN.cfg&&!rec.tags)return false;
+  const c=TN.cfg||{};
+  if(c.taskIdentificationMethod==='property'&&c.taskPropertyName){
+    const v=rec.fm&&rec.fm.data[c.taskPropertyName];
+    if(v===undefined)return false;
+    const want=String(c.taskPropertyValue??'');
+    if(!want)return true;
+    return asList(v).some(x=>String(x)===want);
+  }
+  const tg=String(c.taskTag||'task').replace(/^#/,'').toLowerCase();
+  return rec.tags.some(t=>t.toLowerCase()==='#'+tg);
+}
+function applyStatus(text,val){
+  const sk=tnKey('status','status'),ck=tnKey('completedDate','completedDate');
+  if(val==='')return setFmField(text,sk,'');
+  const done=tnStatuses().some(s=>s.done&&s.value===val);
+  let t=setFmField(text,sk,/^(true|false)$/.test(val)?val==='true':val);
+  if(done){const fm=parseFm(t);if(!(fm&&fm.data[ck]))t=setFmField(t,ck,luxon.DateTime.now().toFormat('yyyy-MM-dd'))}
+  else t=setFmField(t,ck,'');
+  return t;
+}
+function touchModified(text){
+  const k=tnKey('dateModified','dateModified'),fm=parseFm(text);
+  if(!fm||!(k in fm.data))return text;
+  const old=String(fm.data[k]??''),n=luxon.DateTime.now();
+  const v=/Z$/.test(old)?n.toUTC().toISO():/[+-]\d\d:?\d\d$/.test(old)?n.toISO():n.toFormat("yyyy-MM-dd'T'HH:mm:ss");
+  return setFmField(text,k,v);
+}
 function linkName(path){
   const c=S.byName.get(nfc(stem(path)).toLowerCase())||[];
   return c.length<=1?stem(path):path.replace(/\.md$/,'');
@@ -1498,12 +1533,12 @@ function panelHtml(p,t){
   }
   const rows=keys.map(k=>{
     const v=fm.data[k];let ctl;
-    if(k===K.status){
-      const o=tnStatuses();if(v!=null&&!o.some(s=>s.value===String(v)))o.push({value:String(v),label:String(v)});
-      ctl=`<select data-fm="${esc(k)}"><option value=""${v==null?' selected':''}>—</option>${o.map(s=>`<option value="${esc(s.value)}"${String(v)===s.value?' selected':''}>${esc(s.label)}</option>`).join('')}</select>`;
-    }else if(k===K.priority){
-      const o=tnPriorities();if(v!=null&&!o.some(s=>s.value===String(v)))o.push({value:String(v),label:String(v)});
-      ctl=`<select data-fm="${esc(k)}"><option value=""${v==null?' selected':''}>—</option>${o.map(s=>`<option value="${esc(s.value)}"${String(v)===s.value?' selected':''}>${esc(s.label)}</option>`).join('')}</select>`;
+    if(task&&k===K.status){
+      const o=tnStatuses();if(v!=null&&!o.some(s=>s.value===String(v)))o.push({value:String(v),label:String(v)+' (ngoài danh sách)'});
+      ctl=`<select data-fm="${esc(k)}"${tnReady()?'':' disabled'}><option value=""${v==null?' selected':''}>—</option>${o.map(s=>`<option value="${esc(s.value)}"${String(v)===s.value?' selected':''}>${esc(s.label)}</option>`).join('')}</select>`;
+    }else if(task&&k===K.priority){
+      const o=tnPriorities();if(v!=null&&!o.some(s=>s.value===String(v)))o.push({value:String(v),label:String(v)+' (ngoài danh sách)'});
+      ctl=`<select data-fm="${esc(k)}"${o.length>(v==null?0:1)?'':' disabled'}><option value=""${v==null?' selected':''}>—</option>${o.map(s=>`<option value="${esc(s.value)}"${String(v)===s.value?' selected':''}>${esc(s.label)}</option>`).join('')}</select>`;
     }else if(dateKeys.has(k)){
       const s=v==null?'':String(v);
       ctl=`<input type="date" data-fm="${esc(k)}" data-suf="${esc(s.slice(10))}" value="${esc(s.slice(0,10))}">`;
@@ -1528,8 +1563,9 @@ function panelHtml(p,t){
     }
     return `<div class="pr"><span class="pk">${esc(k)}</span><span class="pv">${ctl}</span></div>`;
   }).join('');
+  const banner=task&&!tnReady()?'<div class="warn">Chưa đọc được cài đặt TaskNotes (<code>.obsidian/plugins/tasknotes/data.json</code>) nên app khóa đổi status/priority và tạo subtask để không làm lệch dữ liệu. Dán nội dung file đó vào Cài đặt.</div>':'';
   const acts=task?`<div class="pr"><span class="pk"></span><span class="pv"><button data-act="archive">Archive</button> <button data-act="delete" style="color:#d62839">Xóa</button></span></div>`:'';
-  return `<details class="props"${task||fm.keys.length<9?' open':''}><summary>${task?'Task':'Thuộc tính'}</summary>${rows}${acts}</details>`
+  return `<details class="props"${task||fm.keys.length<9?' open':''}><summary>${task?'Task':'Thuộc tính'}</summary>${banner}${rows}${acts}</details>`
     +(task||(S.kids.get(p)||[]).length?'<div class="subs" data-subs></div>':'');
 }
 function refreshPanel(){
@@ -1546,7 +1582,8 @@ async function fillSubs(p){
   buildBL();
   const sk=tnKey('status','status'),dk=tnKey('due','due'),ck=tnKey('scheduled','scheduled');
   const doneSet=new Set(tnStatuses().filter(s=>s.done).map(s=>s.value));
-  const isDone=r=>{const v=r.fm&&r.fm.data[sk];return v===true||doneSet.has(String(v))};
+  const ready=tnReady();
+  const isDone=r=>{const v=r.fm&&r.fm.data[sk];return doneSet.has(String(v))};
   const kids=(S.kids.get(p)||[]).map(c=>({p:c,rec:pageRec(c)})).filter(x=>x.rec).map(x=>({...x,done:isDone(x.rec)}));
   kids.sort((a,b)=>(a.done-b.done)||String((a.rec.fm&&a.rec.fm.data[dk])||'9999').localeCompare(String((b.rec.fm&&b.rec.fm.data[dk])||'9999'))||a.p.localeCompare(b.p));
   const rec=pageRec(p);
@@ -1555,16 +1592,18 @@ async function fillSubs(p){
   box.innerHTML=`<div class="subs-h"><b>Subtasks</b> <span class="mut">${nd}/${kids.length}</span><button data-act="sub-add">＋ Subtask</button></div>`
     +kids.map(k=>{
       const d=k.rec.fm?k.rec.fm.data:{};
-      const meta=[d[dk]&&'Due: '+String(d[dk]).slice(0,10),d[ck]&&'Sched: '+String(d[ck]).slice(0,10)].filter(Boolean).join(' · ');
-      return `<div class="sub${k.done?' done':''}"><button class="chk${k.done?' on':''}" data-act="sub-toggle" data-p="${esc(k.p)}" aria-label="đổi trạng thái">${k.done?'✔':'○'}</button><span class="st"><a class="wl" data-p="${esc(k.p)}">${esc(String((d.title)||stem(k.p)))}</a>${meta?`<span class="mut">${esc(meta)}</span>`:''}</span></div>`;
+      const meta=[d[sk]!=null&&String(d[sk]),d[dk]&&'Due: '+String(d[dk]).slice(0,10),d[ck]&&'Sched: '+String(d[ck]).slice(0,10)].filter(Boolean).join(' · ');
+      return `<div class="sub${k.done?' done':''}"><button class="chk${k.done?' on':''}" data-act="sub-toggle" data-p="${esc(k.p)}" aria-label="đổi trạng thái"${ready?'':' disabled'}>${k.done?'✔':'○'}</button><span class="st"><a class="wl" data-p="${esc(k.p)}">${esc(String((d.title)||stem(k.p)))}</a>${meta?`<span class="mut">${esc(meta)}</span>`:''}</span></div>`;
     }).join('');
 }
 async function toggleSub(path){
+  if(!tnReady()){toast('Chưa có cài đặt TaskNotes — không đổi trạng thái',4000);return}
   const text=await getText(path),fm=parseFm(text),sk=tnKey('status','status');
-  const cur=fm&&fm.data[sk],sts=tnStatuses();
-  const done=cur===true||sts.some(s=>s.done&&s.value===String(cur));
-  const nv=done?(sts.find(s=>!s.done)||{value:'open'}).value:(sts.find(s=>s.done)||{value:'done'}).value;
-  queueSave(path,setFmField(text,sk,nv));
+  const cur=fm&&fm.data[sk];
+  const done=tnStatuses().some(s=>s.done&&s.value===String(cur));
+  const target=done?uncompleteTarget():completedTarget();
+  if(target==null){toast('Cài đặt TaskNotes thiếu trạng thái '+(done?'chưa hoàn thành':'hoàn thành'),5000);return}
+  queueSave(path,touchModified(applyStatus(text,target)));
   await fillSubs(S.cur);
 }
 async function putNew(path,text){
@@ -1574,15 +1613,30 @@ async function putNew(path,text){
   setTree([...S.files].map(([path,sha])=>({path,sha})));persistTree();
 }
 async function createSubtask(parent){
+  const c=TN.cfg;
+  if(!tnReady()){toast('Chưa có cài đặt TaskNotes — không tạo subtask để tránh lệch dữ liệu',5000);return}
+  if(c.useFrontmatterMarkdownLinks){toast('Vault dùng markdown link trong frontmatter — hãy tạo subtask trong Obsidian',5000);return}
+  const inName=c.storeTitleInFilename!==false,fmt=c.taskFilenameFormat||'title';
+  if(!inName&&fmt!=='title'){toast('Định dạng tên file "'+fmt+'" chưa hỗ trợ — hãy tạo subtask trong Obsidian',5000);return}
+  const byProp=c.taskIdentificationMethod==='property';
+  if(byProp&&!(c.taskPropertyName&&c.taskPropertyValue)){toast('Cách nhận diện task bằng thuộc tính chưa đủ thông tin — tạo trong Obsidian',5000);return}
   const title=prompt('Tên subtask:');
   if(!title||!title.trim())return;
   const clean=title.replace(/[\\/:*?"<>|#^\[\]]/g,'').trim();
-  const path=dirOf(parent)+clean+'.md';
+  const tf=String(c.tasksFolder||'').trim().replace(/^\/+|\/+$/g,'');
+  const folder=tf&&!/[{}]/.test(tf)?tf+'/':dirOf(parent);
+  const path=folder+clean+'.md';
   if(S.files.has(path)){toast('Đã có note trùng tên');return}
-  const pr=tnPriorities().map(x=>x.value);
-  const lines=['---',`title: ${yq(title.trim())}`,`status: ${yq((tnStatuses().find(s=>!s.done)||{value:'open'}).value)}`];
-  if(pr.includes('normal'))lines.push('priority: normal');
-  lines.push('tags:',`  - ${tnTag()}`,tnKey('projects','projects')+':',`  - "[[${linkName(parent)}]]"`,'dateCreated: '+luxon.DateTime.now().toFormat("yyyy-MM-dd'T'HH:mm:ss"),'---','');
+  const sts=tnStatuses(),ds=sts.find(s=>s.value===c.defaultTaskStatus)||sts.find(s=>!s.done);
+  const pr=tnPriorities().find(p=>p.value===c.defaultTaskPriority);
+  const now=luxon.DateTime.now().toISO({suppressMilliseconds:true});
+  const lines=['---'];
+  if(!inName)lines.push(tnKey('title','title')+': '+yq(title.trim()));
+  lines.push(tnKey('status','status')+': '+yq(ds.value));
+  if(pr)lines.push(tnKey('priority','priority')+': '+yq(pr.value));
+  if(byProp)lines.push(c.taskPropertyName+': '+yq(c.taskPropertyValue));
+  else lines.push('tags:','  - '+yq(String(c.taskTag||'task').replace(/^#/,'')));
+  lines.push(tnKey('projects','projects')+':',`  - "[[${linkName(parent)}]]"`,tnKey('dateCreated','dateCreated')+': '+now,tnKey('dateModified','dateModified')+': '+now,'---','');
   try{await putNew(path,lines.join('\n'));toast('Đã tạo subtask');await fillSubs(S.cur)}
   catch(e){toast('Lỗi tạo: '+e.message,5000)}
 }
@@ -1606,19 +1660,20 @@ async function doAct(el){
   const fm=parseFm(S.src);
   if(a==='proj-del'){
     const arr=asList(fm&&fm.data[pk]).slice();arr.splice(+el.dataset.i,1);
-    S.src=setFmField(S.src,pk,arr);queueSave(S.cur,S.src);refreshPanel();return;
+    S.src=touchModified(setFmField(S.src,pk,arr));queueSave(S.cur,S.src);refreshPanel();return;
   }
   if(a==='proj-add'){
     const p=await pickNote('Chọn dự án / task cha',S.cur);if(!p)return;
+    if(TN.cfg&&TN.cfg.useFrontmatterMarkdownLinks){toast('Vault dùng markdown link trong frontmatter — thêm project trong Obsidian',5000);return}
     const arr=asList(fm&&fm.data[pk]).slice();arr.push(`[[${linkName(p)}]]`);
-    S.src=setFmField(S.src,pk,arr);queueSave(S.cur,S.src);refreshPanel();return;
+    S.src=touchModified(setFmField(S.src,pk,arr));queueSave(S.cur,S.src);refreshPanel();return;
   }
   if(a==='archive'){
     const tag=tnKey('archiveTag','archived');
     const arr=asList(fm&&fm.data.tags).map(String);
     const i=arr.findIndex(x=>x.replace(/^#/,'')===tag);
     if(i>=0)arr.splice(i,1);else arr.push(tag);
-    S.src=setFmField(S.src,'tags',arr);queueSave(S.cur,S.src);refreshPanel();
+    S.src=touchModified(setFmField(S.src,'tags',arr));queueSave(S.cur,S.src);refreshPanel();
     toast(i>=0?'Đã bỏ archive':'Đã archive');return;
   }
   if(a==='delete'){
@@ -1771,15 +1826,17 @@ async function buildIdx(silent){
 
 /* ---------- settings / boot ---------- */
 function openSettings(){
-  $('#sRepo').value=cfg.repo||'';$('#sBranch').value=cfg.branch||'';$('#sToken').value=cfg.token||'';$('#sRoot').value=cfg.root||'';
+  $('#sRepo').value=cfg.repo||'';$('#sBranch').value=cfg.branch||'';$('#sToken').value=cfg.token||'';$('#sRoot').value=cfg.root||'';$('#sTn').value=store.get('tncfg')||'';
   $('#set').classList.add('on');
 }
 $('#sSave').onclick=async()=>{
   cfg={repo:$('#sRepo').value.trim().replace(/^https?:\/\/github\.com\//,'').replace(/\.git$/,''),branch:$('#sBranch').value.trim(),token:$('#sToken').value.trim(),root:$('#sRoot').value.trim()};
   if(!/^[^/\s]+\/[^/\s]+$/.test(cfg.repo)||!cfg.token){toast('Cần repo dạng owner/repo và token');return}
   store.set('cfg',JSON.stringify(cfg));
+  const tnv=$('#sTn').value.trim();if(tnv)store.set('tncfg',tnv);else store.del('tncfg');
+  TN.loaded=false;
   $('#set').classList.remove('on');
-  try{toast('Đang tải danh sách…',8000);await loadTree();toast('Đã tải '+S.md.length+' note');S.cur=null;route();if(!S.cur)openDrawer()}
+  try{toast('Đang tải danh sách…',8000);await loadTree();await loadTnCfg();toast('Đã tải '+S.md.length+' note');S.cur=null;route();if(!S.cur)openDrawer()}
   catch(e){toast('Lỗi: '+e.message,6000);openSettings()}
 };
 $('#sOut').onclick=()=>{
